@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-18
+
+First release of RAG Quality Studio: self-hosted evaluation of retrieval quality and citation behaviour in existing
+RAG systems.
+
+### Added
+
+- **Datasets** of questions with expected source ids, optional graded relevance (1–3), reference answers, tags and
+  notes, including questions the system should decline; edited in the browser and imported and exported as JSON
+  (`rag-quality-studio-dataset` version 1) and CSV with English or Finnish column names.
+- **REST adapter** with URL and body templates, a JSONPath-subset response mapping for retrieved ids, ranks, scores,
+  the answer, cited ids and a declined flag, extra headers and an encrypted, write-only credential; a test call that
+  shows what is read from a response.
+- **Fixture adapter** (`rag-quality-studio-fixture` version 1) with simulated timeouts, HTTP errors and malformed
+  responses.
+- The **native integration contract** `rag-evaluation/1`, a generic request and response shape that works with the
+  default settings.
+- **Retrieval metrics:** recall@k, precision@k, hit rate@k, MRR and graded nDCG@k.
+- **Citation checks:** malformed, not retrieved and not expected citations, answers without citations, expected
+  sources not cited, and the shares of cited sources that are expected and retrieved.
+- **Abstention checks** by flag, empty citations or phrases, with precision, recall and accuracy.
+- **Runs** with a snapshot of the endpoint settings, a worker pool, progress, cancellation and history.
+- **Baseline versus candidate comparisons** with per-question regressions and their reasons, highlighted in words and
+  colour, and aggregate deltas.
+- **Reports** in JSON, CSV and a self-contained, printable HTML page, in English and Finnish, with retrieval,
+  citations, abstention and the optional subjective section kept apart.
+- **Optional answer evaluation** with any OpenAI-compatible chat completions endpoint, off by default, only with the
+  server setting, the dataset's explicit authorisation and a run that asks for it; labelled subjective and
+  model-based.
+- **REST API** under `/api/v1` with an OpenAPI 3.1 document, stable error codes, cursor paging and optimistic
+  concurrency with `ETag` and `If-Match`.
+- **Installation export and import** (`rag-quality-studio-export` version 1) without credentials, all or nothing.
+- **Demo** with an invented company, a baseline and a candidate system and finished runs, in English or Finnish, and
+  the same data as sample files.
+- **Security:** localhost by default, optional administrator token with sessions, CSRF header, host check against
+  DNS rebinding, SSRF guard at connect time with a private-network switch and an allow list, no redirects, time and
+  size limits, AES-256-GCM credential encryption, redaction of secrets, strict Content-Security-Policy.
+- Web interface in **English and Finnish**, light and dark, checked with axe-core for WCAG 2.2 AA.
+- Docker image for `linux/amd64` and `linux/arm64` running as an unprivileged user with a read-only root filesystem,
+  `compose.yaml`, and release archives with checksums.
+
+[Unreleased]: https://github.com/JSP-IT/rag-quality-studio/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/JSP-IT/rag-quality-studio/releases/tag/v0.1.0

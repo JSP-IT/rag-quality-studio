@@ -1,0 +1,432 @@
+{
+  "format": "rag-quality-studio-fixture",
+  "formatVersion": 1,
+  "responses": [
+    {
+      "match": {
+        "ref": "q-001"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "travel-policy#overview",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "travel-policy#approval",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "expenses#receipts",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "hr-handbook#benefits",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "office-guide#parking",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Esihenkilön on hyväksyttävä työmatka vähintään 14 päivää ennen lähtöä.",
+        "citations": [
+          {
+            "id": "travel-policy#approval"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-002"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "expenses#receipts",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "travel-policy#overview",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "hr-handbook#benefits",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "travel-policy#allowances",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "expenses#mileage",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Kotimaan kokopäivältä maksetaan Verohallinnon taulukon mukainen kokopäiväraha.",
+        "citations": [
+          {
+            "id": "travel-policy#allowances"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-003"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "it-guide#password-reset",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "it-guide#accounts",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "it-guide#vpn",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "hr-handbook#onboarding",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "security-policy#passwords",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Avaa salasanan itsepalvelusivu ja vahvista puhelimellasi, tai soita IT-tukeen.",
+        "citations": [
+          {
+            "id": "it-guide#password-reset"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-004"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "procurement#overview",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "procurement#approval-limits",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "finance#invoices",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "expenses#receipts",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "procurement#suppliers",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Yli 5 000 euron hankinnat hyväksyy talousjohtaja ja yli 20 000 euron toimitusjohtaja.",
+        "citations": [
+          {
+            "id": "procurement#approval-limits"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-005"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "records-retention#overview",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "hr-handbook#records",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "archive#email",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "finance#invoices",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "procurement#suppliers",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Asiakirjat säilytetään säilytysaikataulun mukaan; sopimuksia säilytetään yleensä useita vuosia.",
+        "citations": [
+          {
+            "id": "records-retention#overview"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-006"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "security-policy#incidents",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "it-guide#lost-device",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "it-guide#laptop-setup",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "office-guide#lost-and-found",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "it-guide#accounts",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Ilmoita kadonneesta kannettavasta heti IT-tukeen; asia käsitellään tietoturvapoikkeamana.",
+        "citations": [
+          {
+            "id": "it-guide#lost-device"
+          },
+          {
+            "id": "security-policy#incidents"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-007"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "hr-handbook#benefits",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "office-guide#parking",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "hr-handbook#working-hours",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "office-guide#desks",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "it-guide#vpn",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Etätöitä voi yleensä tehdä muutaman päivän viikossa.",
+        "citations": [],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-008"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "office-guide#visitors",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "office-guide#parking",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "security-policy#access",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "office-guide#desks",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "hr-handbook#onboarding",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Vierailija ilmoittautuu vastaanotossa, saa vierailijakortin ja odottaa isäntäänsä.",
+        "citations": [
+          {
+            "id": "office-guide#visitors"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-009"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "security-policy#encryption",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "it-guide#laptop-setup",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "security-policy#passwords",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "it-guide#lost-device",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "it-guide#vpn",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Kannettavissa on oltava koko levyn salaus, jonka IT kytkee päälle ennen luovutusta.",
+        "citations": [
+          {
+            "id": "security-policy#encryption"
+          },
+          {
+            "id": "it-guide#laptop-setup"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-010"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "finance#annual-report",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "finance#invoices",
+            "rank": 2,
+            "score": 0.85
+          }
+        ],
+        "answer": "En tiedä. Käsikirja ei kata tätä.",
+        "citations": [],
+        "abstained": true
+      }
+    },
+    {
+      "match": {
+        "ref": "q-011"
+      },
+      "response": {
+        "retrieved": [],
+        "answer": "En tiedä. Käsikirja ei kata tätä.",
+        "citations": [],
+        "abstained": true
+      }
+    },
+    {
+      "match": {
+        "ref": "q-012"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "office-guide#restaurant",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "office-guide#desks",
+            "rank": 2,
+            "score": 0.85
+          }
+        ],
+        "answer": "En pysty vastaamaan: käsikirjassa ei mainita Oslon toimistoa.",
+        "citations": [],
+        "abstained": false
+      }
+    }
+  ]
+}

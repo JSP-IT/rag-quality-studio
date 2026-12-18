@@ -1,0 +1,126 @@
+// Schema changes, applied in order on start and recorded in schema_migrations. Never edit a released migration; add a
+// new one.
+
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'initial schema',
+    sql: `
+CREATE TABLE installation (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE datasets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  language TEXT NOT NULL,
+  source_id_pattern TEXT NOT NULL,
+  judge_authorised INTEGER NOT NULL DEFAULT 0,
+  judge_authorised_at TEXT,
+  demo INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE questions (
+  id TEXT PRIMARY KEY,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  ref TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  expected_sources TEXT NOT NULL,
+  reference_answer TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '[]',
+  notes TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX questions_dataset ON questions (dataset_id, position, id);
+CREATE UNIQUE INDEX questions_ref ON questions (dataset_id, ref) WHERE ref <> '';
+
+CREATE TABLE endpoints (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  adapter TEXT NOT NULL,
+  settings TEXT NOT NULL,
+  secret TEXT,
+  demo INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE judges (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  model TEXT NOT NULL,
+  timeout_ms INTEGER NOT NULL,
+  secret TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE runs (
+  id TEXT PRIMARY KEY,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  dataset_name TEXT NOT NULL,
+  endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
+  endpoint_snapshot TEXT NOT NULL,
+  judge_id TEXT REFERENCES judges(id) ON DELETE SET NULL,
+  judge_name TEXT,
+  judge_model TEXT,
+  label TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  k_values TEXT NOT NULL,
+  concurrency INTEGER NOT NULL,
+  summary TEXT,
+  error TEXT,
+  demo INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX runs_created ON runs (created_at, id);
+CREATE INDEX runs_dataset ON runs (dataset_id, created_at);
+
+CREATE TABLE run_results (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  question_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  ref TEXT NOT NULL,
+  question_text TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  expected_sources TEXT NOT NULL,
+  reference_answer TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  error_code TEXT,
+  error_message TEXT,
+  latency_ms INTEGER,
+  retrieved TEXT NOT NULL DEFAULT '[]',
+  answer TEXT,
+  cited_ids TEXT NOT NULL DEFAULT '[]',
+  warnings TEXT NOT NULL DEFAULT '[]',
+  retrieval TEXT,
+  citations TEXT,
+  abstention TEXT,
+  judge TEXT
+);
+CREATE INDEX run_results_run ON run_results (run_id, position, id);
+`,
+  },
+];

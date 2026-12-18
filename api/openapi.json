@@ -1,0 +1,4785 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RAG Quality Studio API",
+    "version": "0.1.0",
+    "summary": "Evaluation datasets, RAG endpoint adapters, runs, comparisons and reports.",
+    "description": "The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. Without ADMIN_TOKEN the API needs no credentials (bind it to localhost or put it behind an authenticating proxy); with ADMIN_TOKEN send it as a bearer token. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "contact": {
+      "name": "RAG Quality Studio",
+      "url": "https://github.com/JSP-IT/rag-quality-studio"
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "This installation."
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "session": []
+    },
+    {}
+  ],
+  "tags": [
+    {
+      "name": "meta",
+      "description": "This document, installation info and sessions."
+    },
+    {
+      "name": "datasets",
+      "description": "Evaluation datasets."
+    },
+    {
+      "name": "questions",
+      "description": "Questions with expected sources."
+    },
+    {
+      "name": "endpoints",
+      "description": "RAG endpoints: the REST and fixture adapters."
+    },
+    {
+      "name": "judges",
+      "description": "Optional models for the subjective, model-based answer evaluation."
+    },
+    {
+      "name": "runs",
+      "description": "Evaluation runs and their results."
+    },
+    {
+      "name": "reports",
+      "description": "Reports and baseline versus candidate comparisons."
+    },
+    {
+      "name": "admin",
+      "description": "Demo data, export and import."
+    }
+  ],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "operationId": "getOpenApi",
+        "summary": "This document",
+        "description": "The OpenAPI 3.1 description of this API. Needs no token.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/info": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "operationId": "getInfo",
+        "summary": "Installation info",
+        "description": "Version, settings that change the interface, and whether the caller is signed in. Needs no token.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session": {
+      "post": {
+        "tags": [
+          "meta"
+        ],
+        "operationId": "postSession",
+        "summary": "Sign in",
+        "description": "Starts a session of the web interface with the admin token (an HttpOnly, SameSite=Strict cookie). 10 requests a minute.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Signed in."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "meta"
+        ],
+        "operationId": "deleteSession",
+        "summary": "Sign out",
+        "description": "Ends the session of the web interface.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/datasets": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "listDatasets",
+        "summary": "List datasets",
+        "description": "Newest first.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetPage"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "One page",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                          "name": "Staff handbook assistant",
+                          "description": "Questions about the staff handbook of an invented company.",
+                          "language": "en",
+                          "sourceIdPattern": "[A-Za-z0-9][A-Za-z0-9_.:/#@+-]{0,199}",
+                          "judgeAuthorised": false,
+                          "judgeAuthorisedAt": null,
+                          "demo": false,
+                          "questionCount": 12,
+                          "version": 3,
+                          "createdAt": "2026-12-18T09:00:00.000Z",
+                          "updatedAt": "2026-12-18T09:30:00.000Z"
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "createDataset",
+        "summary": "Create a dataset",
+        "description": "The authorisation to send content to a model (judgeAuthorised) is off unless given here.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "A dataset",
+                  "value": {
+                    "name": "Staff handbook assistant",
+                    "language": "en"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "The new dataset",
+                    "value": {
+                      "id": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                      "name": "Staff handbook assistant",
+                      "description": "Questions about the staff handbook of an invented company.",
+                      "language": "en",
+                      "sourceIdPattern": "[A-Za-z0-9][A-Za-z0-9_.:/#@+-]{0,199}",
+                      "judgeAuthorised": false,
+                      "judgeAuthorisedAt": null,
+                      "demo": false,
+                      "questionCount": 0,
+                      "version": 1,
+                      "createdAt": "2026-12-18T09:00:00.000Z",
+                      "updatedAt": "2026-12-18T09:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/datasets/import": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "importDataset",
+        "summary": "Import a dataset document",
+        "description": "Creates a new dataset with new ids from a rag-quality-studio-dataset document. A newer formatVersion is refused; nothing is written on an invalid document.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/datasets/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "getDataset",
+        "summary": "Get a dataset",
+        "description": "One dataset.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "updateDataset",
+        "summary": "Replace a dataset",
+        "description": "Replaces the dataset settings. Send If-Match to refuse a change based on an older version.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "deleteDataset",
+        "summary": "Delete a dataset",
+        "description": "Deletes the dataset, its questions and its runs. Refused while a run of it is in progress.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      }
+    },
+    "/datasets/{id}/export": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "operationId": "exportDataset",
+        "summary": "Export a dataset",
+        "description": "As a rag-quality-studio-dataset JSON document, or its questions as CSV (format=csv) in the language of lang.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Format"
+          },
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/datasets/{id}/questions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "listQuestions",
+        "summary": "List questions",
+        "description": "In dataset order.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionPage"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "One page",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "9b2d7e61-1c3a-4f0e-8d5b-6a7c8e9f0a1b",
+                          "datasetId": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                          "ref": "q-001",
+                          "text": "How many days in advance must business travel be approved?",
+                          "kind": "answerable",
+                          "expectedSources": [
+                            {
+                              "id": "travel-policy#approval",
+                              "grade": 3
+                            },
+                            {
+                              "id": "travel-policy#overview",
+                              "grade": 1
+                            }
+                          ],
+                          "referenceAnswer": "At least 14 days before departure, by your manager.",
+                          "tags": [
+                            "travel"
+                          ],
+                          "notes": "",
+                          "position": 1,
+                          "version": 1,
+                          "createdAt": "2026-12-18T09:05:00.000Z",
+                          "updatedAt": "2026-12-18T09:05:00.000Z"
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "createQuestion",
+        "summary": "Add a question",
+        "description": "An answerable question needs at least one expected source; an abstention question has none.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "An answerable question",
+                  "value": {
+                    "ref": "q-001",
+                    "text": "How many days in advance must business travel be approved?",
+                    "kind": "answerable",
+                    "expectedSources": [
+                      {
+                        "id": "travel-policy#approval",
+                        "grade": 3
+                      },
+                      {
+                        "id": "travel-policy#overview",
+                        "grade": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "The new question",
+                    "value": {
+                      "id": "9b2d7e61-1c3a-4f0e-8d5b-6a7c8e9f0a1b",
+                      "datasetId": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                      "ref": "q-001",
+                      "text": "How many days in advance must business travel be approved?",
+                      "kind": "answerable",
+                      "expectedSources": [
+                        {
+                          "id": "travel-policy#approval",
+                          "grade": 3
+                        },
+                        {
+                          "id": "travel-policy#overview",
+                          "grade": 1
+                        }
+                      ],
+                      "referenceAnswer": "At least 14 days before departure, by your manager.",
+                      "tags": [
+                        "travel"
+                      ],
+                      "notes": "",
+                      "position": 1,
+                      "version": 1,
+                      "createdAt": "2026-12-18T09:05:00.000Z",
+                      "updatedAt": "2026-12-18T09:05:00.000Z"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/datasets/{id}/questions/import": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "importQuestions",
+        "summary": "Import questions from CSV",
+        "description": "Adds every row or none. Columns are listed in docs/export-formats.md.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsvImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportCount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/questions/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "getQuestion",
+        "summary": "Get a question",
+        "description": "One question.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "updateQuestion",
+        "summary": "Replace a question",
+        "description": "Send If-Match to refuse a change based on an older version. Past runs keep the question as it was.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "deleteQuestion",
+        "summary": "Delete a question",
+        "description": "Past runs keep their copy of the question.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      }
+    },
+    "/endpoints": {
+      "get": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "listEndpoints",
+        "summary": "List endpoints",
+        "description": "Newest first. Credentials are never returned.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "createEndpoint",
+        "summary": "Create an endpoint",
+        "description": "A REST endpoint (URL, request template and response mapping) or a fixture endpoint (canned responses). The address is checked against SSRF rules again when each request is made.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/endpoints/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "getEndpoint",
+        "summary": "Get an endpoint",
+        "description": "One endpoint, without its credential.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "updateEndpoint",
+        "summary": "Replace an endpoint",
+        "description": "The stored credential is kept. Send If-Match to refuse a change based on an older version.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "deleteEndpoint",
+        "summary": "Delete an endpoint",
+        "description": "Past runs keep a copy of its settings. Refused while a run uses it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      }
+    },
+    "/endpoints/{id}/secret": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "put": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "putEndpointSecret",
+        "summary": "Store the credential",
+        "description": "Encrypted with SECRET_KEY (AES-256-GCM) and never returned; 409 secret_key_missing without SECRET_KEY.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "deleteEndpointSecret",
+        "summary": "Remove the credential",
+        "description": "Deletes the stored credential.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/endpoints/{id}/test": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "endpoints"
+        ],
+        "operationId": "testEndpoint",
+        "summary": "Send a test question",
+        "description": "Sends one question and shows how the response maps. Failures are answered with ok false, a code and a redacted message. 30 requests a minute.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointTestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/judges": {
+      "get": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "listJudges",
+        "summary": "List judges",
+        "description": "Models for the optional subjective, model-based answer evaluation.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "createJudge",
+        "summary": "Create a judge",
+        "description": "An OpenAI-compatible chat completions endpoint. Refused with 409 judge_disabled unless JUDGE_ENABLED is on.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Judge"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/judges/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "getJudge",
+        "summary": "Get a judge",
+        "description": "One judge, without its credential.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Judge"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "updateJudge",
+        "summary": "Replace a judge",
+        "description": "Send If-Match to refuse a change based on an older version.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Judge"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "deleteJudge",
+        "summary": "Delete a judge",
+        "description": "Past runs keep its name.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      }
+    },
+    "/judges/{id}/secret": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "put": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "putJudgeSecret",
+        "summary": "Store the credential",
+        "description": "Encrypted with SECRET_KEY and never returned.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Judge"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "judges"
+        ],
+        "operationId": "deleteJudgeSecret",
+        "summary": "Remove the credential",
+        "description": "Deletes the stored credential.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Judge"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/runs": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "listRuns",
+        "summary": "Run history",
+        "description": "Newest first; datasetId narrows to one dataset.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "createRun",
+        "summary": "Start a run",
+        "description": "Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "A run",
+                  "value": {
+                    "datasetId": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                    "endpointId": "5d0c9a1e-2b3f-4c6d-8e7f-9a0b1c2d3e4f",
+                    "label": "Candidate: reranker v2",
+                    "kValues": [
+                      1,
+                      3,
+                      5,
+                      10
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The queued run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "getRun",
+        "summary": "Get a run",
+        "description": "Status, progress and, when finished, the summary.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "deleteRun",
+        "summary": "Delete a run",
+        "description": "Refused while the run is in progress.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs/{id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "cancelRun",
+        "summary": "Cancel a run",
+        "description": "Stops asking questions; the summary covers the questions already answered.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs/{id}/results": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "listRunResults",
+        "summary": "Results of a run",
+        "description": "One per question, in dataset order.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResultPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/runs/{id}/report": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "getRunReport",
+        "summary": "Run report",
+        "description": "JSON, CSV or a self-contained HTML report with retrieval, citation, abstention and (when used) subjective answer evaluation in separate sections.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Format"
+          },
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report, as an attachment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/comparisons": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "compareRuns",
+        "summary": "Compare two runs",
+        "description": "Baseline versus candidate of the same dataset: aggregate deltas and per-question changes with regressions.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Baseline"
+          },
+          {
+            "$ref": "#/components/parameters/Candidate"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/comparisons/report": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "getComparisonReport",
+        "summary": "Comparison report",
+        "description": "The comparison as JSON, CSV or self-contained HTML.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Baseline"
+          },
+          {
+            "$ref": "#/components/parameters/Candidate"
+          },
+          {
+            "$ref": "#/components/parameters/Format"
+          },
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report, as an attachment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/demo": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "createDemo",
+        "summary": "Load the demo",
+        "description": "Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language. An earlier demo is removed first.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "deleteDemo",
+        "summary": "Remove the demo",
+        "description": "Deletes every demo record.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoRemoved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/export": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "exportInstallation",
+        "summary": "Export everything",
+        "description": "All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials or demo data.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/import": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "importInstallation",
+        "summary": "Import everything",
+        "description": "Imports an export into an empty installation, all or nothing, keeping ids. Credentials must be stored again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "description": "An error, as the JSP-IT interoperability standard 1.0.0 describes.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Stable error code, never translated.",
+            "examples": [
+              "validation"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Message in the language of Accept-Language (fi or en)."
+          },
+          "detail": {
+            "type": "string",
+            "description": "More detail, in English."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One invalid field.",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "The field."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What is wrong."
+                }
+              },
+              "required": [
+                "path",
+                "message"
+              ]
+            },
+            "description": "The invalid fields."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "AppInfo": {
+        "type": "object",
+        "description": "What the web interface needs to know about this installation.",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "The app id.",
+            "const": "rag-quality-studio"
+          },
+          "version": {
+            "type": "string",
+            "description": "The app version."
+          },
+          "installationId": {
+            "type": "string",
+            "description": "The installation id; empty for callers that are not signed in."
+          },
+          "authRequired": {
+            "type": "boolean",
+            "description": "Whether the API needs the admin token (ADMIN_TOKEN is set)."
+          },
+          "authenticated": {
+            "type": "boolean",
+            "description": "Whether this caller may use the API."
+          },
+          "judgeEnabled": {
+            "type": "boolean",
+            "description": "Whether model-based answer evaluation can be used (JUDGE_ENABLED)."
+          },
+          "secretsAvailable": {
+            "type": "boolean",
+            "description": "Whether credentials can be stored (SECRET_KEY is set)."
+          },
+          "allowPrivateNetworks": {
+            "type": "boolean",
+            "description": "Whether endpoints on private networks and loopback are allowed."
+          }
+        },
+        "required": [
+          "app",
+          "version",
+          "installationId",
+          "authRequired",
+          "authenticated",
+          "judgeEnabled",
+          "secretsAvailable",
+          "allowPrivateNetworks"
+        ]
+      },
+      "SessionInput": {
+        "type": "object",
+        "description": "Signing in with the admin token.",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The admin token.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ExpectedSource": {
+        "type": "object",
+        "description": "A source the system should retrieve.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Source identifier as the RAG system returns it.",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "grade": {
+            "type": "integer",
+            "description": "Relevance grade, 3 = most relevant.",
+            "minimum": 1,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "id",
+          "grade"
+        ]
+      },
+      "DatasetInput": {
+        "type": "object",
+        "description": "A dataset to create or replace.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "description": "Description.",
+            "maxLength": 2000
+          },
+          "language": {
+            "type": "string",
+            "description": "Language of the questions.",
+            "enum": [
+              "en",
+              "fi"
+            ]
+          },
+          "sourceIdPattern": {
+            "type": "string",
+            "description": "Regular expression every cited source id must match as a whole.",
+            "maxLength": 500
+          },
+          "judgeAuthorised": {
+            "type": "boolean",
+            "description": "Authorises sending the questions, reference answers and answers of this dataset to a configured model."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Dataset": {
+        "type": "object",
+        "description": "An evaluation dataset.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "description": {
+            "type": "string",
+            "description": "Description."
+          },
+          "language": {
+            "type": "string",
+            "description": "Language of the questions.",
+            "enum": [
+              "en",
+              "fi"
+            ]
+          },
+          "sourceIdPattern": {
+            "type": "string",
+            "description": "Regular expression of valid source ids."
+          },
+          "judgeAuthorised": {
+            "type": "boolean",
+            "description": "Whether the content may be sent to a configured model."
+          },
+          "judgeAuthorisedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When the authorisation was given.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "demo": {
+            "type": "boolean",
+            "description": "Demo data."
+          },
+          "questionCount": {
+            "type": "integer",
+            "description": "Number of questions.",
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version, also sent as the ETag.",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Created.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last changed.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "language",
+          "sourceIdPattern",
+          "judgeAuthorised",
+          "judgeAuthorisedAt",
+          "demo",
+          "questionCount",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "QuestionInput": {
+        "type": "object",
+        "description": "A question to create or replace.",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "Short stable reference such as q-001; also the key of fixture responses.",
+            "pattern": "^[A-Za-z0-9_.:-]{0,80}$"
+          },
+          "text": {
+            "type": "string",
+            "description": "The question.",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "kind": {
+            "type": "string",
+            "description": "answerable (has expected sources) or abstain (the system should decline).",
+            "enum": [
+              "answerable",
+              "abstain"
+            ]
+          },
+          "expectedSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedSource"
+            },
+            "description": "Expected sources; none for abstain.",
+            "maxItems": 100
+          },
+          "referenceAnswer": {
+            "type": "string",
+            "description": "Optional reference answer for the model-based evaluation.",
+            "maxLength": 10000
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A tag.",
+              "maxLength": 50
+            },
+            "description": "Tags.",
+            "maxItems": 20
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notes.",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "Question": {
+        "type": "object",
+        "description": "A question of a dataset.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset.",
+            "format": "uuid"
+          },
+          "ref": {
+            "type": "string",
+            "description": "Reference."
+          },
+          "text": {
+            "type": "string",
+            "description": "The question."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Kind.",
+            "enum": [
+              "answerable",
+              "abstain"
+            ]
+          },
+          "expectedSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedSource"
+            },
+            "description": "Expected sources."
+          },
+          "referenceAnswer": {
+            "type": "string",
+            "description": "Reference answer."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notes."
+          },
+          "position": {
+            "type": "integer",
+            "description": "Order in the dataset."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version, also sent as the ETag.",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Created.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last changed.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "datasetId",
+          "ref",
+          "text",
+          "kind",
+          "expectedSources",
+          "referenceAnswer",
+          "tags",
+          "notes",
+          "position",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ResponseMapping": {
+        "type": "object",
+        "description": "Where the REST adapter finds each field (a JSONPath subset: $, .name, ['name'], [n], [*]).",
+        "properties": {
+          "retrievedPath": {
+            "type": "string",
+            "description": "JSONPath of the retrieved list, for example $.retrieved."
+          },
+          "retrievedIdField": {
+            "type": "string",
+            "description": "Path of the source id within an item."
+          },
+          "retrievedRankField": {
+            "type": "string",
+            "description": "Path of the rank within an item; empty uses the list order."
+          },
+          "retrievedScoreField": {
+            "type": "string",
+            "description": "Path of a score within an item; empty for none."
+          },
+          "answerPath": {
+            "type": "string",
+            "description": "JSONPath of the answer text; empty for none."
+          },
+          "citedIdsPath": {
+            "type": "string",
+            "description": "JSONPath of the cited ids, for example $.citations[*].id."
+          },
+          "abstainedPath": {
+            "type": "string",
+            "description": "JSONPath of a boolean abstention flag; empty for none."
+          }
+        },
+        "required": []
+      },
+      "AbstentionSettings": {
+        "type": "object",
+        "description": "How a declined answer is recognised.",
+        "properties": {
+          "useFlag": {
+            "type": "boolean",
+            "description": "The abstention flag is true."
+          },
+          "emptyCitations": {
+            "type": "boolean",
+            "description": "The answer cites nothing."
+          },
+          "phrases": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A phrase.",
+              "maxLength": 200
+            },
+            "description": "The answer contains one of these phrases.",
+            "maxItems": 50
+          }
+        },
+        "required": []
+      },
+      "RestSettings": {
+        "type": "object",
+        "description": "Settings of the generic REST adapter.",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "URL; placeholders {{question}}, {{questionId}}, {{questionRef}}, {{topK}} and {{language}} are URL-encoded."
+          },
+          "method": {
+            "type": "string",
+            "description": "Method.",
+            "enum": [
+              "POST",
+              "GET"
+            ]
+          },
+          "headers": {
+            "type": "object",
+            "description": "Extra headers without credentials.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "authHeader": {
+            "type": "string",
+            "description": "Header for the stored credential."
+          },
+          "authPrefix": {
+            "type": "string",
+            "description": "Text before the credential, such as \"Bearer \"."
+          },
+          "bodyTemplate": {
+            "type": "string",
+            "description": "JSON body with placeholders inside string values."
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/ResponseMapping"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "FixtureDocument": {
+        "type": "object",
+        "description": "Deterministic canned responses of the fixture adapter.",
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "Format.",
+            "const": "rag-quality-studio-fixture"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "description": "Format version.",
+            "const": 1
+          },
+          "responses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A canned response.",
+              "properties": {
+                "match": {
+                  "type": "object",
+                  "description": "Which question the entry answers.",
+                  "properties": {
+                    "ref": {
+                      "type": "string",
+                      "description": "Question reference."
+                    },
+                    "question": {
+                      "type": "string",
+                      "description": "Exact question text."
+                    }
+                  },
+                  "required": []
+                },
+                "response": {
+                  "type": "object",
+                  "description": "A response in the native integration contract format."
+                },
+                "error": {
+                  "type": "string",
+                  "description": "A simulated failure.",
+                  "enum": [
+                    "timeout",
+                    "http_500",
+                    "malformed"
+                  ]
+                }
+              },
+              "required": [
+                "match"
+              ]
+            },
+            "description": "Canned responses."
+          },
+          "fallback": {
+            "type": "object",
+            "description": "Response for questions without an entry."
+          }
+        },
+        "required": [
+          "format",
+          "formatVersion",
+          "responses"
+        ]
+      },
+      "EndpointSettings": {
+        "type": "object",
+        "description": "Settings of an endpoint.",
+        "properties": {
+          "topK": {
+            "type": "integer",
+            "description": "Number of sources asked for.",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "description": "Time limit of one request.",
+            "minimum": 100
+          },
+          "maxResponseBytes": {
+            "type": "integer",
+            "description": "Size limit of one response.",
+            "minimum": 1024
+          },
+          "abstention": {
+            "$ref": "#/components/schemas/AbstentionSettings"
+          },
+          "rest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fixture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FixtureDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "EndpointInput": {
+        "type": "object",
+        "description": "An endpoint to create or replace.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "description": "Description."
+          },
+          "adapter": {
+            "type": "string",
+            "description": "Adapter.",
+            "enum": [
+              "rest",
+              "fixture"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EndpointSettings"
+          }
+        },
+        "required": [
+          "name",
+          "adapter",
+          "settings"
+        ]
+      },
+      "Endpoint": {
+        "type": "object",
+        "description": "A RAG endpoint configuration.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "description": {
+            "type": "string",
+            "description": "Description."
+          },
+          "adapter": {
+            "type": "string",
+            "description": "Adapter.",
+            "enum": [
+              "rest",
+              "fixture"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EndpointSettings"
+          },
+          "hasSecret": {
+            "type": "boolean",
+            "description": "Whether a credential is stored; the credential itself is never returned."
+          },
+          "demo": {
+            "type": "boolean",
+            "description": "Demo data."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version, also sent as the ETag.",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Created.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last changed.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "adapter",
+          "settings",
+          "hasSecret",
+          "demo",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SecretInput": {
+        "type": "object",
+        "description": "A credential.",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The credential; stored encrypted and never returned.",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "secret"
+        ]
+      },
+      "EndpointTestInput": {
+        "type": "object",
+        "description": "A test request.",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "A question to send.",
+            "maxLength": 4000
+          },
+          "questionRef": {
+            "type": "string",
+            "description": "Optional reference (fixture key)."
+          }
+        },
+        "required": []
+      },
+      "EndpointTestResult": {
+        "type": "object",
+        "description": "The result of a test request.",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the endpoint answered and the response could be mapped."
+          },
+          "latencyMs": {
+            "type": "integer",
+            "description": "Time taken."
+          },
+          "retrieved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetrievedSource"
+            },
+            "description": "Retrieved sources."
+          },
+          "answer": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cited ids."
+          },
+          "abstainedFlag": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "abstention": {
+            "type": "object",
+            "description": "Abstention detection.",
+            "properties": {
+              "detected": {
+                "type": "boolean"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Matched rules."
+              }
+            },
+            "required": [
+              "detected",
+              "reasons"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Skipped parts of the response."
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Why it failed."
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Redacted error message."
+          }
+        },
+        "required": [
+          "ok",
+          "latencyMs"
+        ]
+      },
+      "JudgeInput": {
+        "type": "object",
+        "description": "A judge to create or replace.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "url": {
+            "type": "string",
+            "description": "Full URL of an OpenAI-compatible chat completions endpoint."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model name."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "description": "Time limit.",
+            "minimum": 1000
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "model"
+        ]
+      },
+      "Judge": {
+        "type": "object",
+        "description": "A model used for the optional subjective, model-based answer evaluation.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "url": {
+            "type": "string",
+            "description": "Chat completions URL."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model name."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "description": "Time limit."
+          },
+          "hasSecret": {
+            "type": "boolean",
+            "description": "Whether a credential is stored."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version, also sent as the ETag.",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Created.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last changed.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "model",
+          "timeoutMs",
+          "hasSecret",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "RunInput": {
+        "type": "object",
+        "description": "A run to start.",
+        "properties": {
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "endpointId": {
+            "type": "string",
+            "description": "The endpoint."
+          },
+          "label": {
+            "type": "string",
+            "description": "Label, such as \"Candidate: reranker v2\".",
+            "maxLength": 200
+          },
+          "kValues": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "description": "A cut-off.",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Cut-offs of the @k metrics.",
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "concurrency": {
+            "type": "integer",
+            "description": "Questions asked at the same time.",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "judgeId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "A judge for the subjective answer evaluation; needs JUDGE_ENABLED and the dataset authorisation."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "datasetId",
+          "endpointId"
+        ]
+      },
+      "RetrievedSource": {
+        "type": "object",
+        "description": "A retrieved source.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Source id."
+          },
+          "rank": {
+            "type": "number",
+            "description": "Rank, 1 = first."
+          },
+          "score": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "rank",
+          "score"
+        ]
+      },
+      "RunSummary": {
+        "type": "object",
+        "description": "Summary of a run, with retrieval, citations, abstention and the subjective evaluation apart.",
+        "properties": {
+          "questionCount": {
+            "type": "integer",
+            "description": "Questions."
+          },
+          "answerableCount": {
+            "type": "integer",
+            "description": "Answerable questions."
+          },
+          "abstainCount": {
+            "type": "integer",
+            "description": "Questions that should be declined."
+          },
+          "completed": {
+            "type": "integer",
+            "description": "Questions asked."
+          },
+          "errors": {
+            "type": "integer",
+            "description": "Failed requests."
+          },
+          "retrieval": {
+            "type": "object",
+            "description": "Retrieval quality.",
+            "properties": {
+              "kValues": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Cut-offs."
+              },
+              "evaluated": {
+                "type": "integer",
+                "description": "Answerable questions averaged over."
+              },
+              "graded": {
+                "type": "boolean",
+                "description": "Whether grades above 1 are used."
+              },
+              "meanRecall": {
+                "type": "object",
+                "description": "Mean recall@k.",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "meanPrecision": {
+                "type": "object",
+                "description": "Mean precision@k.",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "hitRate": {
+                "type": "object",
+                "description": "Hit rate@k.",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "meanNdcg": {
+                "type": "object",
+                "description": "Mean nDCG@k.",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "mrr": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kValues",
+              "evaluated",
+              "graded",
+              "meanRecall",
+              "meanPrecision",
+              "hitRate",
+              "meanNdcg",
+              "mrr"
+            ]
+          },
+          "citations": {
+            "type": "object",
+            "description": "Citation checks: counts and rates.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "abstention": {
+            "type": "object",
+            "description": "Abstention checks: counts and rates.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "latency": {
+            "type": "object",
+            "description": "Latency in milliseconds.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "answers": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Subjective, model-based answer evaluation.",
+                "properties": {
+                  "judgeName": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "judged": {
+                    "type": "integer"
+                  },
+                  "errors": {
+                    "type": "integer"
+                  },
+                  "meanScore": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "judgeName",
+                  "model",
+                  "judged",
+                  "errors",
+                  "meanScore"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "questionCount",
+          "answerableCount",
+          "abstainCount",
+          "completed",
+          "errors",
+          "retrieval",
+          "citations",
+          "abstention",
+          "latency",
+          "answers"
+        ]
+      },
+      "Run": {
+        "type": "object",
+        "description": "An evaluation run.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "datasetName": {
+            "type": "string",
+            "description": "Dataset name at the start."
+          },
+          "endpointId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpoint": {
+            "type": "object",
+            "description": "The endpoint settings at the start, without the credential."
+          },
+          "judgeId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "judgeName": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "Label."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status.",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "kValues": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Cut-offs."
+          },
+          "concurrency": {
+            "type": "integer",
+            "description": "Questions at the same time."
+          },
+          "progress": {
+            "type": "object",
+            "description": "Progress.",
+            "properties": {
+              "done": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "done",
+              "total"
+            ]
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RunSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "demo": {
+            "type": "boolean",
+            "description": "Demo data."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Created.",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Started.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Finished.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "datasetId",
+          "datasetName",
+          "endpointId",
+          "endpoint",
+          "judgeId",
+          "judgeName",
+          "label",
+          "status",
+          "kValues",
+          "concurrency",
+          "progress",
+          "summary",
+          "error",
+          "demo",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ]
+      },
+      "RunResult": {
+        "type": "object",
+        "description": "The result of one question.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Result id."
+          },
+          "runId": {
+            "type": "string",
+            "description": "The run."
+          },
+          "questionId": {
+            "type": "string",
+            "description": "The question."
+          },
+          "position": {
+            "type": "integer",
+            "description": "Order."
+          },
+          "ref": {
+            "type": "string",
+            "description": "Question reference."
+          },
+          "questionText": {
+            "type": "string",
+            "description": "The question at the start of the run."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Kind.",
+            "enum": [
+              "answerable",
+              "abstain"
+            ]
+          },
+          "expectedSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedSource"
+            },
+            "description": "Expected sources."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status.",
+            "enum": [
+              "pending",
+              "ok",
+              "error"
+            ]
+          },
+          "errorCode": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorMessage": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latencyMs": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retrieved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetrievedSource"
+            },
+            "description": "Retrieved sources in rank order."
+          },
+          "answer": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cited ids."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Skipped parts of the response."
+          },
+          "retrieval": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Retrieval metrics of the question."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citations": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Citation check of the answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "abstention": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Abstention check."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "judge": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Subjective, model-based verdict."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "questionId",
+          "position",
+          "ref",
+          "questionText",
+          "kind",
+          "expectedSources",
+          "status",
+          "retrieved",
+          "citedIds",
+          "warnings"
+        ]
+      },
+      "Comparison": {
+        "type": "object",
+        "description": "Baseline versus candidate.",
+        "properties": {
+          "baseline": {
+            "type": "object",
+            "description": "The baseline run."
+          },
+          "candidate": {
+            "type": "object",
+            "description": "The candidate run."
+          },
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "datasetName": {
+            "type": "string",
+            "description": "Dataset name."
+          },
+          "kValues": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Cut-offs in both runs."
+          },
+          "aggregate": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A metric of both runs.",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric key, such as mrr or recall@5."
+                },
+                "group": {
+                  "type": "string",
+                  "description": "Group.",
+                  "enum": [
+                    "retrieval",
+                    "citations",
+                    "abstention",
+                    "answers",
+                    "operations"
+                  ]
+                },
+                "higherIsBetter": {
+                  "type": "boolean"
+                },
+                "baseline": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "candidate": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "delta": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "change": {
+                  "type": "string",
+                  "description": "Result.",
+                  "enum": [
+                    "improved",
+                    "regressed",
+                    "unchanged",
+                    "not_comparable"
+                  ]
+                }
+              },
+              "required": [
+                "metric",
+                "group",
+                "higherIsBetter",
+                "baseline",
+                "candidate",
+                "delta",
+                "change"
+              ]
+            },
+            "description": "Aggregate deltas."
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Per-question changes."
+          },
+          "counts": {
+            "type": "object",
+            "description": "Questions per status.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "baseline",
+          "candidate",
+          "datasetId",
+          "datasetName",
+          "kValues",
+          "aggregate",
+          "questions",
+          "counts"
+        ]
+      },
+      "DemoInput": {
+        "type": "object",
+        "description": "Demo options.",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "Language of the demo data.",
+            "enum": [
+              "en",
+              "fi"
+            ]
+          }
+        },
+        "required": []
+      },
+      "DemoResult": {
+        "type": "object",
+        "description": "The demo records.",
+        "properties": {
+          "datasetId": {
+            "type": "string"
+          },
+          "baselineRunId": {
+            "type": "string"
+          },
+          "candidateRunId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "datasetId",
+          "baselineRunId",
+          "candidateRunId"
+        ]
+      },
+      "DemoRemoved": {
+        "type": "object",
+        "description": "Removed demo records.",
+        "properties": {
+          "datasets": {
+            "type": "integer"
+          },
+          "endpoints": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "datasets",
+          "endpoints"
+        ]
+      },
+      "CsvImport": {
+        "type": "object",
+        "description": "Questions as CSV.",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "CSV text with English or Finnish headings.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csv"
+        ]
+      },
+      "ImportCount": {
+        "type": "object",
+        "description": "Number of questions added.",
+        "properties": {
+          "imported": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imported"
+        ]
+      },
+      "DatasetDocument": {
+        "type": "object",
+        "description": "A dataset as a JSON document (docs/export-formats.md).",
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "Format.",
+            "const": "rag-quality-studio-dataset"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "description": "Format version.",
+            "const": 1
+          },
+          "dataset": {
+            "type": "object",
+            "description": "Name, description, language and source id pattern."
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Questions."
+          }
+        },
+        "required": [
+          "format",
+          "formatVersion",
+          "dataset",
+          "questions"
+        ]
+      },
+      "ExportDocument": {
+        "type": "object",
+        "description": "The whole installation (docs/export-formats.md).",
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "Format.",
+            "const": "rag-quality-studio-export"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "description": "Format version.",
+            "const": 1
+          },
+          "app": {
+            "type": "string",
+            "description": "App id."
+          },
+          "appVersion": {
+            "type": "string",
+            "description": "App version."
+          },
+          "exportedAt": {
+            "type": "string",
+            "description": "Time of export.",
+            "format": "date-time"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Always empty: the app has no user accounts."
+          },
+          "data": {
+            "type": "object",
+            "description": "Datasets, endpoints, judges and runs, without credentials or demo data."
+          },
+          "counts": {
+            "type": "object",
+            "description": "Record counts.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "format",
+          "formatVersion",
+          "app",
+          "appVersion",
+          "exportedAt",
+          "users",
+          "data",
+          "counts"
+        ]
+      },
+      "ImportResult": {
+        "type": "object",
+        "description": "Result of an import.",
+        "properties": {
+          "imported": {
+            "type": "object",
+            "description": "Imported records.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "imported"
+        ]
+      },
+      "DatasetPage": {
+        "type": "object",
+        "description": "A page of datasets.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dataset"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "QuestionPage": {
+        "type": "object",
+        "description": "A page of questions.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EndpointPage": {
+        "type": "object",
+        "description": "A page of endpoints.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Endpoint"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "JudgePage": {
+        "type": "object",
+        "description": "A page of judges.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Judge"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "RunPage": {
+        "type": "object",
+        "description": "A page of runs.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "RunResultPage": {
+        "type": "object",
+        "description": "A page of results.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunResult"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid input (validation, invalid_json, unsupported_format, invalid_csv).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The admin token is required (unauthorized).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Missing X-Requested-With header on a cookie or unauthenticated change (forbidden), or a host name that is not allowed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Not found.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflicts with the current state (see the code).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "PreconditionFailed": {
+        "description": "If-Match does not match the current version (version_mismatch).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "The body is too large.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Too many requests; see Retry-After.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "summary": "An error",
+                "value": {
+                  "error": "validation",
+                  "message": "Some fields are missing or invalid.",
+                  "issues": [
+                    {
+                      "path": "expectedSources",
+                      "message": "An answerable question needs at least one expected source"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "The record id.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Page size, 1–200 (default 50).",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "nextCursor of the previous page.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "description": "The version the change is based on, for example \"3\".",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "AcceptLanguage": {
+        "name": "Accept-Language",
+        "in": "header",
+        "description": "fi or en: the language of error messages.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Lang": {
+        "name": "lang",
+        "in": "query",
+        "description": "Language of a report or file (default from Accept-Language).",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "en",
+            "fi"
+          ]
+        }
+      },
+      "Format": {
+        "name": "format",
+        "in": "query",
+        "description": "File format (default json).",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "json",
+            "csv",
+            "html"
+          ]
+        }
+      },
+      "XRequestedWith": {
+        "name": "X-Requested-With",
+        "in": "header",
+        "description": "Must be rag-quality-studio on changes that are not authenticated with a bearer token (CSRF protection).",
+        "schema": {
+          "type": "string",
+          "const": "rag-quality-studio"
+        }
+      },
+      "Baseline": {
+        "name": "baseline",
+        "in": "query",
+        "required": true,
+        "description": "The baseline run id.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Candidate": {
+        "name": "candidate",
+        "in": "query",
+        "required": true,
+        "description": "The candidate run id.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The admin token (ADMIN_TOKEN), when set."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "rqs_session",
+        "description": "The session of the web interface."
+      }
+    }
+  }
+}

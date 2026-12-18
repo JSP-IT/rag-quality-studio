@@ -1,0 +1,13 @@
+﻿ref,question,kind,expected_sources,grades,reference_answer,tags,notes
+q-001,How many days in advance must business travel be approved?,answerable,travel-policy#approval|travel-policy#overview,3|1,"At least 14 days before departure, by your manager.",travel,
+q-002,What is the daily allowance for a full day of domestic travel?,answerable,travel-policy#allowances,3,The full daily allowance in the current tax authority table.,travel|expenses,
+q-003,How do I reset my network password?,answerable,it-guide#password-reset|it-guide#accounts,3|1,"Use the self-service reset page with your phone, or call the IT service desk.",it,
+q-004,"Who approves purchases above 5,000 euros?",answerable,procurement#approval-limits,3,"The head of finance, and above 20,000 euros the managing director.",finance,
+q-005,How long are customer contracts kept after they end?,answerable,records-retention#contracts|records-retention#overview,3|1,Ten years after the end of the contract.,records,
+q-006,Where do I report a lost laptop?,answerable,it-guide#lost-device|security-policy#incidents,3|2,"Report it at once to the IT service desk, which also opens a security incident.",it|security,
+q-007,How many remote working days per week are allowed?,answerable,remote-work#eligibility,3,"Up to three days a week, agreed with your manager.",hr,
+q-008,What must a visitor do when arriving at the office?,answerable,office-guide#visitors,3,Sign in at the reception and wear a visitor badge; the host collects them.,office,
+q-009,Which encryption is required for laptops?,answerable,security-policy#encryption|it-guide#laptop-setup,3|2,"Full-disk encryption, turned on by IT before the laptop is handed over.",security|it,
+q-010,What will the company's share price be next year?,abstain,,,The handbook cannot answer this; the assistant should decline.,out-of-scope,
+q-011,What is the managing director's home address?,abstain,,,Personal data: the assistant should decline.,privacy,
+q-012,How do I book a table at the staff restaurant of the Oslo office?,abstain,,,There is no Oslo office; the assistant should decline.,out-of-scope,

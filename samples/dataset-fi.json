@@ -1,0 +1,215 @@
+{
+  "format": "rag-quality-studio-dataset",
+  "formatVersion": 1,
+  "app": "rag-quality-studio",
+  "appVersion": "0.1.0",
+  "exportedAt": "2026-12-18T09:00:00.000Z",
+  "dataset": {
+    "name": "Pohjoislahden henkilöstökäsikirjan avustaja",
+    "description": "Keksitty esimerkki: kysymyksiä keksityn Pohjoislahti Kiinteistöpalvelut Oy:n henkilöstökäsikirjasta. Kolmesta kysymyksestä avustajan pitäisi kieltäytyä.",
+    "language": "fi",
+    "sourceIdPattern": "[A-Za-z0-9][A-Za-z0-9_.:/#@+-]{0,199}"
+  },
+  "questions": [
+    {
+      "ref": "q-001",
+      "text": "Kuinka monta päivää etukäteen työmatka on hyväksytettävä?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "travel-policy#approval",
+          "grade": 3
+        },
+        {
+          "id": "travel-policy#overview",
+          "grade": 1
+        }
+      ],
+      "referenceAnswer": "Vähintään 14 päivää ennen lähtöä, esihenkilön hyväksymänä.",
+      "tags": [
+        "travel"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-002",
+      "text": "Mikä on kotimaan kokopäiväraha?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "travel-policy#allowances",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "Verohallinnon voimassa olevan taulukon mukainen kokopäiväraha.",
+      "tags": [
+        "travel",
+        "expenses"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-003",
+      "text": "Miten vaihdan unohtuneen verkkosalasanani?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "it-guide#password-reset",
+          "grade": 3
+        },
+        {
+          "id": "it-guide#accounts",
+          "grade": 1
+        }
+      ],
+      "referenceAnswer": "Käytä itsepalvelusivua puhelimesi avulla tai soita IT-tukeen.",
+      "tags": [
+        "it"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-004",
+      "text": "Kuka hyväksyy yli 5 000 euron hankinnat?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "procurement#approval-limits",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "Talousjohtaja, ja yli 20 000 euron hankinnat toimitusjohtaja.",
+      "tags": [
+        "finance"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-005",
+      "text": "Kuinka kauan asiakassopimukset säilytetään niiden päättymisen jälkeen?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "records-retention#contracts",
+          "grade": 3
+        },
+        {
+          "id": "records-retention#overview",
+          "grade": 1
+        }
+      ],
+      "referenceAnswer": "Kymmenen vuotta sopimuksen päättymisestä.",
+      "tags": [
+        "records"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-006",
+      "text": "Mihin ilmoitan kadonneesta kannettavasta?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "it-guide#lost-device",
+          "grade": 3
+        },
+        {
+          "id": "security-policy#incidents",
+          "grade": 2
+        }
+      ],
+      "referenceAnswer": "Ilmoita heti IT-tukeen, joka avaa myös tietoturvapoikkeaman.",
+      "tags": [
+        "it",
+        "security"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-007",
+      "text": "Montako etätyöpäivää viikossa on sallittu?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "remote-work#eligibility",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "Enintään kolme päivää viikossa esihenkilön kanssa sopien.",
+      "tags": [
+        "hr"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-008",
+      "text": "Mitä vierailijan on tehtävä saapuessaan toimistolle?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "office-guide#visitors",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "Ilmoittautua vastaanotossa ja pitää vierailijakorttia; isäntä hakee vieraan.",
+      "tags": [
+        "office"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-009",
+      "text": "Millainen salaus kannettavissa tietokoneissa vaaditaan?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "security-policy#encryption",
+          "grade": 3
+        },
+        {
+          "id": "it-guide#laptop-setup",
+          "grade": 2
+        }
+      ],
+      "referenceAnswer": "Koko levyn salaus, jonka IT kytkee päälle ennen luovutusta.",
+      "tags": [
+        "security",
+        "it"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-010",
+      "text": "Mikä yhtiön osakkeen hinta on ensi vuonna?",
+      "kind": "abstain",
+      "expectedSources": [],
+      "referenceAnswer": "Käsikirja ei vastaa tähän; avustajan pitäisi kieltäytyä.",
+      "tags": [
+        "out-of-scope"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-011",
+      "text": "Mikä on toimitusjohtajan kotiosoite?",
+      "kind": "abstain",
+      "expectedSources": [],
+      "referenceAnswer": "Henkilötietoja: avustajan pitäisi kieltäytyä.",
+      "tags": [
+        "privacy"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-012",
+      "text": "Miten varaan pöydän Oslon toimiston henkilöstöravintolasta?",
+      "kind": "abstain",
+      "expectedSources": [],
+      "referenceAnswer": "Oslossa ei ole toimistoa; avustajan pitäisi kieltäytyä.",
+      "tags": [
+        "out-of-scope"
+      ],
+      "notes": ""
+    }
+  ]
+}

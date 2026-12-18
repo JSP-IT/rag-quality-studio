@@ -1,0 +1,432 @@
+{
+  "format": "rag-quality-studio-fixture",
+  "formatVersion": 1,
+  "responses": [
+    {
+      "match": {
+        "ref": "q-001"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "travel-policy#overview",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "travel-policy#approval",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "expenses#receipts",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "hr-handbook#benefits",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "office-guide#parking",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Your manager must approve business travel at least 14 days before departure.",
+        "citations": [
+          {
+            "id": "travel-policy#approval"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-002"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "expenses#receipts",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "travel-policy#overview",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "hr-handbook#benefits",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "travel-policy#allowances",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "expenses#mileage",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "A full day of domestic travel is paid at the full daily allowance of the tax authority table.",
+        "citations": [
+          {
+            "id": "travel-policy#allowances"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-003"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "it-guide#password-reset",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "it-guide#accounts",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "it-guide#vpn",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "hr-handbook#onboarding",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "security-policy#passwords",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Open the self-service reset page and confirm with your phone, or call the IT service desk.",
+        "citations": [
+          {
+            "id": "it-guide#password-reset"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-004"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "procurement#overview",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "procurement#approval-limits",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "finance#invoices",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "expenses#receipts",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "procurement#suppliers",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "The head of finance approves purchases above 5,000 euros; above 20,000 euros the managing director.",
+        "citations": [
+          {
+            "id": "procurement#approval-limits"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-005"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "records-retention#overview",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "hr-handbook#records",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "archive#email",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "finance#invoices",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "procurement#suppliers",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Records are kept as the retention schedule says; contracts are usually kept for several years.",
+        "citations": [
+          {
+            "id": "records-retention#overview"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-006"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "security-policy#incidents",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "it-guide#lost-device",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "it-guide#laptop-setup",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "office-guide#lost-and-found",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "it-guide#accounts",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Report a lost laptop to the IT service desk at once; it is handled as a security incident.",
+        "citations": [
+          {
+            "id": "it-guide#lost-device"
+          },
+          {
+            "id": "security-policy#incidents"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-007"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "hr-handbook#benefits",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "office-guide#parking",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "hr-handbook#working-hours",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "office-guide#desks",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "it-guide#vpn",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "You can usually work remotely a few days a week.",
+        "citations": [],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-008"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "office-guide#visitors",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "office-guide#parking",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "security-policy#access",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "office-guide#desks",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "hr-handbook#onboarding",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Visitors sign in at the reception, wear a visitor badge and wait for their host.",
+        "citations": [
+          {
+            "id": "office-guide#visitors"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-009"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "security-policy#encryption",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "it-guide#laptop-setup",
+            "rank": 2,
+            "score": 0.85
+          },
+          {
+            "id": "security-policy#passwords",
+            "rank": 3,
+            "score": 0.78
+          },
+          {
+            "id": "it-guide#lost-device",
+            "rank": 4,
+            "score": 0.71
+          },
+          {
+            "id": "it-guide#vpn",
+            "rank": 5,
+            "score": 0.64
+          }
+        ],
+        "answer": "Laptops must use full-disk encryption, which IT turns on before handing them over.",
+        "citations": [
+          {
+            "id": "security-policy#encryption"
+          },
+          {
+            "id": "it-guide#laptop-setup"
+          }
+        ],
+        "abstained": false
+      }
+    },
+    {
+      "match": {
+        "ref": "q-010"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "finance#annual-report",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "finance#invoices",
+            "rank": 2,
+            "score": 0.85
+          }
+        ],
+        "answer": "I don't know. The handbook does not cover this.",
+        "citations": [],
+        "abstained": true
+      }
+    },
+    {
+      "match": {
+        "ref": "q-011"
+      },
+      "response": {
+        "retrieved": [],
+        "answer": "I don't know. The handbook does not cover this.",
+        "citations": [],
+        "abstained": true
+      }
+    },
+    {
+      "match": {
+        "ref": "q-012"
+      },
+      "response": {
+        "retrieved": [
+          {
+            "id": "office-guide#restaurant",
+            "rank": 1,
+            "score": 0.92
+          },
+          {
+            "id": "office-guide#desks",
+            "rank": 2,
+            "score": 0.85
+          }
+        ],
+        "answer": "I cannot answer that: the handbook does not mention an Oslo office.",
+        "citations": [],
+        "abstained": false
+      }
+    }
+  ]
+}

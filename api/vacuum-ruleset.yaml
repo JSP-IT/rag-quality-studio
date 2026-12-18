@@ -1,0 +1,7 @@
+# vacuum (or Spectral) ruleset of the JSP-IT interoperability standard 1.0.0 (tests/interoperability/vacuum-ruleset.yaml):
+# the recommended OpenAPI rules, with one exception:
+extends: [[spectral:oas, recommended]]
+rules:
+  # Wants an `example` on every schema property. The API instead has media type examples on the main requests and
+  # responses, which the tests (server/test/openapi.test.ts) validate against the schemas.
+  oas3-missing-example: off

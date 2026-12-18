@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Verification only. This workflow never publishes or deploys anything.
+jobs:
+  test:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit and API tests (the OpenAPI document and the samples must be up to date)
+        run: npm test
+      - run: npm run build
+      - name: The build has no inline scripts or styles (the Content-Security-Policy refuses them)
+        run: |
+          ! grep -E '<script>|<script type="module">[^<]|<style|style="' dist/index.html
+      - name: Check dependency licenses
+        run: npm run licenses
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Version, changelog and release notes agree
+        run: |
+          version=$(cat VERSION)
+          test "$(node -p "require('./package.json').version")" = "$version" || { echo "::error::package.json version differs from VERSION"; exit 1; }
+          test "$(node -p "require('./server/package.json').version")" = "$version" || { echo "::error::server/package.json version differs from VERSION"; exit 1; }
+          test -f ".github/release-notes-v$version.md" || { echo "::error::.github/release-notes-v$version.md is missing"; exit 1; }
+          grep -q "## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $version"; exit 1; }
+
+  openapi:
+    name: OpenAPI lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The OpenAPI document is valid JSON
+        run: python3 -m json.tool api/openapi.json > /dev/null
+      - name: Install vacuum (checksum verified)
+        env:
+          VACUUM_VERSION: 0.43.0
+          VACUUM_SHA256: dda7f381ad4429b0a788b888e646989554246c0116e93b7cf577b1ed1e8864c5
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/vacuum.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/daveshanley/vacuum/releases/download/v${VACUUM_VERSION}/vacuum_${VACUUM_VERSION}_linux_x86_64.tar.gz"
+          echo "${VACUUM_SHA256}  ${archive}" | sha256sum --check --strict -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" vacuum
+      - name: Lint with the interoperability standard's rules (warnings fail too)
+        run: |
+          "$RUNNER_TEMP/vacuum" lint --details --no-banner --no-update-check --fail-severity warn \
+            --ruleset api/vacuum-ruleset.yaml api/openapi.json
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Keep the report of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t rag-quality-studio:ci .
+      - name: A misconfigured server refuses to start
+        run: |
+          if docker run --rm -e SECRET_KEY=too-short rag-quality-studio:ci > out.txt 2>&1; then
+            echo "::error::The server started with an invalid SECRET_KEY"; exit 1
+          fi
+          grep -q 'SECRET_KEY must be 32 bytes' out.txt
+      - name: Smoke test
+        run: |
+          key=$(openssl rand -base64 32)
+          docker run -d --name rqs -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true -e SECRET_KEY="$key" rag-quality-studio:ci
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi "content-security-policy: default-src 'self'"
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi 'x-content-type-options: nosniff'
+          curl -fsS http://127.0.0.1:8080/api/v1/info | grep -q '"secretsAvailable":true'
+          curl -fsS http://127.0.0.1:8080/api/v1/openapi.json | grep -q '"openapi":"3.1.0"'
+          # Requests that change something need the anti-forgery header; the demo then loads and compares.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/demo)" = "403"
+          curl -fsS -X POST -H 'X-Requested-With: rag-quality-studio' -H 'Content-Type: application/json' \
+            -d '{"language":"en"}' http://127.0.0.1:8080/api/v1/demo | grep -q '"candidateRunId"'
+          # A host name the server does not know is refused (DNS rebinding).
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:8080/api/v1/info)" = "403"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/missing)" = "404"
+          test "$(docker inspect -f '{{.Config.User}}' rqs)" = "node"
+          docker exec rqs test -f /data/rag-quality-studio.db
+          for i in $(seq 1 20); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' rqs)
+            test "$status" = "healthy" && break
+            sleep 2
+          done
+          test "$status" = "healthy"
+          docker rm -f -v rqs
+      - name: Build the arm64 image as the release does
+        run: |
+          docker buildx create --name ci --use
+          docker buildx build --platform linux/arm64 .
