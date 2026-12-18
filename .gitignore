@@ -10,7 +10,7 @@ playwright-report/
 test-results/
 # Local databases and keys of development runs. Not "data/": on case-insensitive file systems that would also hide
 # source folders named Data.
-/.local/
+.local/
 *.db
 *.db-shm
 *.db-wal

@@ -153,7 +153,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   await registerRunRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
 
-  app.get('/healthz', async () => ({ status: 'ok' }));
+  // The container health check calls this every 30 seconds; keep it out of the request log.
+  app.get('/healthz', { logLevel: 'warn' }, async () => ({ status: 'ok' }));
 
   app.all('/api/*', async () => {
     throw new HttpError(404, 'not_found');

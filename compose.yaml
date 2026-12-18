@@ -1,0 +1,38 @@
+# docker compose up -d   then open http://localhost:8080 (set PORT to use another port)
+#
+# The port is published on 127.0.0.1 only. To reach the app from other machines, put it behind a reverse proxy with
+# HTTPS and set ADMIN_TOKEN and PUBLIC_URL (see "Deployment" in the README).
+#
+# Settings come from the environment or an .env file next to this file:
+#   SECRET_KEY              32 bytes as base64 (openssl rand -base64 32); needed to store endpoint credentials
+#   ADMIN_TOKEN             at least 16 characters; required as soon as anyone but you can reach the app
+#   ALLOW_PRIVATE_NETWORKS  true lets endpoints use private and local addresses (a RAG system on your own network)
+#   ENDPOINT_ALLOW_LIST     host names, *.suffixes and CIDR ranges endpoints may use despite the private network block
+#   JUDGE_ENABLED           true allows the optional, subjective model-based answer evaluation
+services:
+  app:
+    build: .
+    image: rag-quality-studio:local
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ALLOW_PRIVATE_NETWORKS: ${ALLOW_PRIVATE_NETWORKS:-false}
+      ENDPOINT_ALLOW_LIST: ${ENDPOINT_ALLOW_LIST:-}
+      JUDGE_ENABLED: ${JUDGE_ENABLED:-false}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+volumes:
+  data:
