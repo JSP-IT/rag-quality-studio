@@ -378,6 +378,9 @@ describe('demo, export and import', () => {
     const cmp: Comparison = (await call(app, 'GET', `/api/v1/comparisons?baseline=${baselineRunId}&candidate=${candidateRunId}`)).json();
     expect(cmp.counts).toMatchObject({ regressed: 5, improved: 3, unchanged: 4 });
     expect((await call(app, 'GET', '/api/v1/export')).json().counts.datasets).toBe(0);
+    // Loading again replaces the demo instead of adding a second copy.
+    const again = (await call(app, 'POST', '/api/v1/demo', { language: 'en' })).json();
+    expect((await call(app, 'GET', '/api/v1/datasets')).json().items.map((d: { id: string }) => d.id)).toEqual([again.datasetId]);
     expect((await call(app, 'DELETE', '/api/v1/demo')).json()).toEqual({ datasets: 1, endpoints: 2 });
     expect((await call(app, 'GET', '/api/v1/runs')).json().items).toEqual([]);
   });

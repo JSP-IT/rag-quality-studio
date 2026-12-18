@@ -2258,7 +2258,7 @@
         ],
         "operationId": "createDemo",
         "summary": "Load the demo",
-        "description": "Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language.",
+        "description": "Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language. An earlier demo is removed first.",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"

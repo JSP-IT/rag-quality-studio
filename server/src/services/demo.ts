@@ -309,8 +309,9 @@ export function demoDataset(language: Language) {
   });
 }
 
-/** Creates the demo records and runs the baseline and the candidate to the end. */
+/** Replaces any earlier demo: creates the demo records and runs the baseline and the candidate to the end. */
 export async function loadDemo(store: Store, runner: Runner, language: Language): Promise<{ datasetId: string; baselineRunId: string; candidateRunId: string }> {
+  store.deleteDemo();
   const dataset = store.createDataset(demoDataset(language), { demo: true });
   store.importQuestions(dataset.id, demoQuestions(language));
   const baseline = store.createEndpoint(demoEndpoint(language, 'baseline'), { demo: true });

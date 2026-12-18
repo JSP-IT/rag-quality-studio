@@ -966,7 +966,7 @@ export function openApiDocument(version: string): Json {
         id: 'createDemo',
         tag: 'admin',
         summary: 'Load the demo',
-        description: 'Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language.',
+        description: 'Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language. An earlier demo is removed first.',
         body: ref('DemoInput'),
         status: '201',
         response: ref('DemoResult'),
