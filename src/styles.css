@@ -723,6 +723,11 @@ tbody th {
   white-space: nowrap;
 }
 
+/* Question refs such as q-001 stay on one line. */
+td:first-child > code {
+  white-space: nowrap;
+}
+
 .row-actions {
   white-space: nowrap;
   text-align: right;

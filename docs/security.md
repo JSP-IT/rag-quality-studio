@@ -1,0 +1,139 @@
+# Security
+
+RAG Quality Studio is a self-hosted tool for one team. It stores datasets, endpoint settings, credentials and results
+on its own server, and it sends requests to the RAG systems you configure. This page describes how it protects those
+and what you have to do when you deploy it. For reporting a vulnerability see [SECURITY.md](../SECURITY.md).
+
+## Where data is kept
+
+- Everything is stored in one SQLite file (`DATABASE_PATH`, `/data/rag-quality-studio.db` in the container), created
+  with `0600` permissions. Nothing is sent to any service you did not configure: no telemetry, no third-party
+  requests from the browser or the server.
+- The questions of a dataset are sent **only** to the endpoint chosen for a run, and to a language model only when
+  the server allows model-based evaluation, the dataset explicitly authorises it and the run names the model (see
+  [metrics.md](metrics.md#4-answer-evaluation-subjective-model-based)).
+- Exports and reports are files you download; they never contain credentials.
+
+## Access
+
+- The server listens on **127.0.0.1** by default (`HOST`). The Docker image listens on all interfaces inside the
+  container, and [compose.yaml](../compose.yaml) publishes the port on 127.0.0.1 only.
+- With `ADMIN_TOKEN` (at least 16 characters, or `ADMIN_TOKEN_FILE`) every API request needs either
+  `Authorization: Bearer <token>` or a session from signing in on the web page. The session is a random token in an
+  `HttpOnly`, `SameSite=Strict` cookie (`Secure` with `COOKIE_SECURE=true`); only its hash is kept in memory, it
+  expires after 12 hours, and signing in is limited to 10 attempts a minute. Tokens are compared in constant time.
+- Without `ADMIN_TOKEN` anyone who can reach the port has full access. The server logs a warning when it listens
+  beyond localhost without a token. **Set `ADMIN_TOKEN` as soon as anyone but you can reach the app**, or put an
+  authenticating reverse proxy in front of it.
+- Every request that changes something (and is not authorised by a bearer token) needs the header
+  `X-Requested-With: rag-quality-studio`. Browsers cannot send it across sites without permission, so this blocks
+  cross-site request forgery.
+- **Host names** are checked against DNS rebinding: the server answers only requests for `ALLOWED_HOSTS`, else the
+  host of `PUBLIC_URL`, else (with `ADMIN_TOKEN`) any host, else only `localhost`, `127.0.0.1` and `[::1]`. Others get
+  `403 forbidden_host`.
+
+## Credentials
+
+- Endpoint and language-model credentials are encrypted with **AES-256-GCM** using `SECRET_KEY` (32 bytes, base64 or
+  hex, or `SECRET_KEY_FILE`). Each value has a random nonce and is bound to its record (`table:id` as additional
+  authenticated data), so a value copied to another record does not decrypt.
+- Without `SECRET_KEY` the studio works, but refuses to store credentials.
+- The API never returns a credential, only whether one is stored (`hasSecret`). Credentials are write-only in the web
+  page as well.
+- Credentials are not in exports, reports, logs or error messages: request logs redact `Authorization` and `Cookie`
+  headers, and error texts from endpoints are passed through a redaction step that removes the stored credential and
+  anything that looks like a bearer token, an API key, a password or an `sk-…` key.
+- Losing `SECRET_KEY` makes the stored credentials unreadable (runs then fail with `secret_unavailable`); store them
+  again with a new key. Changing the key has the same effect.
+
+## Outgoing requests (SSRF)
+
+The REST adapter and the language-model client make HTTP requests to addresses that an administrator types in. To
+stop the studio from being used to reach internal services:
+
+- Only `http://` and `https://` URLs, without user names or passwords in them.
+- The address is checked **when the connection is made**, after name resolution, for every address the name resolves
+  to. A host name that resolves to an internal address (also on a later request, as in DNS rebinding) is refused, and
+  the connection only goes to the checked address. IPv4 addresses inside IPv6 (`::ffff:127.0.0.1`) are checked as
+  IPv4.
+- Refused by default:
+
+  | Class | Ranges |
+  |---|---|
+  | Cloud metadata | 169.254.169.254, 100.100.100.200, fd00:ec2::254 |
+  | Unspecified (never allowed) | 0.0.0.0/8, :: |
+  | Loopback | 127.0.0.0/8, ::1 |
+  | Link-local | 169.254.0.0/16, fe80::/10 |
+  | Private | 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 (carrier-grade NAT), fc00::/7 |
+  | Multicast (never allowed) | 224.0.0.0/4, ff00::/8 |
+  | Reserved and documentation | 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 240.0.0.0/4, ::/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001:db8::/32, 2002::/16 |
+
+- `ALLOW_PRIVATE_NETWORKS=true` allows **private and loopback** addresses (a RAG system on your own network). It never
+  allows metadata, link-local, multicast or unspecified addresses.
+- `ENDPOINT_ALLOW_LIST` (comma separated) allows specific hosts or networks: exact host names, `*.example.com` for
+  every subdomain, and CIDR ranges such as `10.20.0.0/16`. A host name entry never unlocks a metadata address; a CIDR
+  entry allows exactly the range it names.
+- Redirects are never followed.
+- Every request has a time limit (per endpoint, capped by `MAX_TIMEOUT_MS`, default 120 s) and a response size limit
+  (per endpoint, capped by `MAX_RESPONSE_BYTES`, default 5 MiB), checked from `Content-Length` and again while
+  reading. Cancelling a run stops its requests.
+- Endpoint URLs with a literal IP address are checked when they are saved, so mistakes show up early.
+
+## Untrusted input
+
+Datasets, CSV and JSON imports, fixture documents and every endpoint response are untrusted.
+
+- Every API body is validated (types, lengths, counts) before use; unknown fields are dropped. Imports are checked
+  completely before anything is written.
+- Responses are parsed as JSON with size and count limits; fields of the wrong type are ignored with a warning.
+- Body templates are parsed before the question is inserted, so a question cannot change the structure of a request
+  body; URL placeholders are URL-encoded.
+- The web page renders everything through React, which escapes text; raw HTML is never inserted (a lint rule forbids
+  it). The HTML reports escape every value.
+- CSV exports protect cells that a spreadsheet would run as a formula.
+- Request bodies are limited in size (1 MiB; 20 MiB for dataset, question and endpoint imports; 100 MiB for an
+  installation import). Signing in, loading the demo and testing an endpoint are rate limited per client address.
+
+## Browser protection
+
+The server sends a strict Content-Security-Policy without inline scripts or styles (`default-src 'self'; script-src
+'self'; style-src 'self'; … frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer`, a `Permissions-Policy` that turns off camera, microphone, location and payments,
+`Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control: no-store` on the
+API.
+Downloaded HTML reports have their own policy that allows no scripts and no external content at all.
+
+## Deployment checklist
+
+1. Keep the default binding to localhost, or put the studio behind a **reverse proxy with HTTPS**.
+2. Set `SECRET_KEY` (from a file or a secret store; back it up) if you store credentials.
+3. Set `ADMIN_TOKEN` as soon as anyone but you can reach the studio, and `COOKIE_SECURE=true` behind HTTPS.
+4. Set `PUBLIC_URL` (or `ALLOWED_HOSTS`) to the address people use.
+5. Allow private networks or list hosts only for the systems you evaluate.
+6. Back up the data volume; the export does not contain credentials.
+
+Example reverse proxy (Caddy):
+
+```caddyfile
+rag-quality.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+with `PUBLIC_URL=https://rag-quality.example.com`, `COOKIE_SECURE=true` and `ADMIN_TOKEN` set. nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    client_max_body_size 110m;
+}
+```
+
+## Language models
+
+Model-based answer evaluation is off unless the server sets `JUDGE_ENABLED=true`, a dataset authorises it and a run
+names the model. Then the questions, reference answers and the system's answers of that dataset are sent to the
+configured endpoint. The prompt marks them as data and tells the model to ignore instructions inside them, but no
+prompt can guarantee that; the reply is parsed strictly and only a score from 1 to 5 and a short rationale are kept,
+labelled as subjective.
