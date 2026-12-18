@@ -1,0 +1,185 @@
+// The server: the web interface with strict security headers and the versioned API under /api/v1.
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import rateLimit from '@fastify/rate-limit';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { ZodError } from 'zod';
+import { APP_VERSION, type Config } from './config.ts';
+import type { AppContext } from './context.ts';
+import type { Db } from './db/database.ts';
+import { createTransport, type Transport } from './adapters/transport.ts';
+import type { AnswerJudge, RetrievalAdapter } from './adapters/types.ts';
+import type { Endpoint, Judge } from './domain/types.ts';
+import { CSRF_HEADER, CSRF_VALUE, HttpError, languageOf, messageFor } from './http.ts';
+import { registerAdminRoutes } from './routes/admin.ts';
+import { registerDatasetRoutes } from './routes/datasets.ts';
+import { registerEndpointRoutes } from './routes/endpoints.ts';
+import { registerMetaRoutes } from './routes/meta.ts';
+import { registerRunRoutes } from './routes/runs.ts';
+import { SecretBox, sameSecret } from './security/crypto.ts';
+import { parseCookies, Sessions, SESSION_COOKIE } from './security/sessions.ts';
+import { Runner } from './services/runner.ts';
+import { Store } from './services/store.ts';
+
+export interface AppDeps {
+  config: Config;
+  db: Db;
+  logger?: boolean | object;
+  now?: () => Date;
+  /** Outbound HTTP; tests give a stand-in. Defaults to the guarded transport of the config's network policy. */
+  transport?: Transport;
+  judgeFactory?: (judge: Judge, secret: string | null) => AnswerJudge;
+  adapterFactory?: (endpoint: Endpoint, secret: string | null) => RetrievalAdapter;
+}
+
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+const pathOf = (url: string) => url.split('?')[0] ?? '';
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const PUBLIC_API = new Set(['GET /api/v1/openapi.json', 'GET /api/v1/info', 'POST /api/v1/session', 'DELETE /api/v1/session']);
+
+function hostnameOf(host: string | undefined): string {
+  const h = (host ?? '').trim().toLowerCase();
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1);
+  return h.split(':')[0] ?? '';
+}
+
+/** DNS rebinding protection: the Host header must name this app. */
+export function hostAllowed(config: Config, host: string | undefined): boolean {
+  const name = hostnameOf(host);
+  if (config.allowedHosts.length) return config.allowedHosts.includes(name) || config.allowedHosts.includes('*');
+  if (config.publicUrl && new URL(config.publicUrl).hostname.toLowerCase() === name) return true;
+  if (config.adminToken) return true;
+  return LOCAL_HOSTS.has(name);
+}
+
+export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; ctx: AppContext }> {
+  const { config } = deps;
+  const app = Fastify({
+    // The access log never contains credentials or session cookies.
+    logger: deps.logger ? { ...(typeof deps.logger === 'object' ? deps.logger : {}), redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
+    bodyLimit: 1024 * 1024,
+  });
+  const box = config.secretKey ? new SecretBox(config.secretKey) : null;
+  const store = new Store(deps.db, box, deps.now);
+  const transport = deps.transport ?? createTransport({ allowPrivateNetworks: config.allowPrivateNetworks, allowList: config.endpointAllowList });
+  const runner = new Runner({
+    store,
+    config,
+    transport,
+    judgeFactory: deps.judgeFactory,
+    adapterFactory: deps.adapterFactory,
+    log: deps.logger ? { info: (o, m) => app.log.info(o, m), warn: (o, m) => app.log.warn(o, m) } : undefined,
+  });
+  const sessions = new Sessions();
+  const ctx: AppContext = { config, store, runner, transport, sessions, appVersion: APP_VERSION };
+  store.failInterruptedRuns();
+  app.addHook('onClose', async () => {
+    for (const run of store.listRuns(200).items) if (runner.isActive(run.id)) runner.cancel(run.id);
+    await runner.waitAll();
+  });
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!reply.hasHeader(k)) reply.header(k, v);
+    if (pathOf(req.url).startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    return payload;
+  });
+
+  app.setErrorHandler((err: unknown, req: FastifyRequest, reply: FastifyReply) => {
+    const language = languageOf(req);
+    const send = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+      reply.status(status).type('application/json; charset=utf-8').send({ error: code, message: messageFor(code, language), ...extra });
+    if (err instanceof ZodError) {
+      return send(400, 'validation', { issues: err.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })) });
+    }
+    if (err instanceof HttpError) {
+      if (err.statusCode === 401) reply.header('WWW-Authenticate', 'Bearer realm="rag-quality-studio"');
+      return send(err.statusCode, err.code, { ...(err.detail ? { detail: err.detail } : {}), ...(err.issues ? { issues: err.issues } : {}) });
+    }
+    const e = err as { statusCode?: number; code?: string; message?: string };
+    if (e.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return send(413, 'too_large');
+    if (e.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || e.code === 'FST_ERR_CTP_EMPTY_JSON_BODY' || (e.statusCode === 400 && /JSON/.test(e.message ?? ''))) {
+      return send(400, 'invalid_json');
+    }
+    if (e.statusCode === 429) return send(429, 'rate_limited');
+    if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) return send(e.statusCode, 'validation', { detail: e.message });
+    req.log.error(err);
+    return send(500, 'internal');
+  });
+
+  app.addHook('onRequest', async (req, reply) => {
+    if (!hostAllowed(config, req.headers.host)) {
+      if (pathOf(req.url).startsWith('/api/')) throw new HttpError(403, 'forbidden_host');
+      return reply.status(403).type('text/plain; charset=utf-8').send('This host name is not allowed. Set ALLOWED_HOSTS or PUBLIC_URL.');
+    }
+    const path = pathOf(req.url);
+    if (!path.startsWith('/api/')) return;
+    const method = req.method.toUpperCase();
+    const authHeader = String(req.headers.authorization ?? '');
+    const bearer = /^Bearer\s+(.+)$/i.exec(authHeader)?.[1]?.trim();
+    let viaBearer = false;
+    if (config.adminToken) {
+      if (bearer && sameSecret(bearer, config.adminToken)) viaBearer = true;
+      else if (!PUBLIC_API.has(`${method} ${path}`) && !sessions.valid(parseCookies(req.headers.cookie)[SESSION_COOKIE])) {
+        throw new HttpError(401, 'unauthorized');
+      }
+    }
+    // Browsers cannot send this header cross-site without CORS (which is not enabled), so a page elsewhere cannot make
+    // changes through a signed-in browser or a browser on the same machine. Programs with the bearer token need none.
+    const write = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    if (write && !viaBearer && req.headers[CSRF_HEADER] !== CSRF_VALUE) throw new HttpError(403, 'forbidden');
+  });
+
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: () => new HttpError(429, 'rate_limited'),
+  });
+
+  await registerMetaRoutes(app, ctx);
+  await registerDatasetRoutes(app, ctx);
+  await registerEndpointRoutes(app, ctx);
+  await registerRunRoutes(app, ctx);
+  await registerAdminRoutes(app, ctx);
+
+  app.get('/healthz', async () => ({ status: 'ok' }));
+
+  app.all('/api/*', async () => {
+    throw new HttpError(404, 'not_found');
+  });
+
+  if (config.clientDir && existsSync(join(config.clientDir, 'index.html'))) {
+    await app.register(fastifyStatic, {
+      root: config.clientDir,
+      wildcard: false,
+      index: false,
+      cacheControl: false,
+      setHeaders: (reply, path) => {
+        if (/[\\/]assets[\\/]/.test(path)) reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+        else if (/index\.html$/.test(path)) reply.header('Cache-Control', 'no-cache');
+      },
+    });
+    app.get('/', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').sendFile('index.html'));
+  }
+
+  // The client uses hash addresses (#/runs), so any other path is a missing file.
+  app.setNotFoundHandler((req, reply) => {
+    if (pathOf(req.url).startsWith('/api/')) {
+      return reply.status(404).send({ error: 'not_found', message: messageFor('not_found', languageOf(req)) });
+    }
+    return reply.status(404).type('text/plain; charset=utf-8').send('Not found');
+  });
+
+  return { app, ctx };
+}

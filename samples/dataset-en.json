@@ -1,0 +1,215 @@
+{
+  "format": "rag-quality-studio-dataset",
+  "formatVersion": 1,
+  "app": "rag-quality-studio",
+  "appVersion": "0.1.0",
+  "exportedAt": "2026-12-18T09:00:00.000Z",
+  "dataset": {
+    "name": "Northbay staff handbook assistant",
+    "description": "Invented example: questions about the staff handbook of Northbay Facilities Ltd, an invented company. Three questions should be declined.",
+    "language": "en",
+    "sourceIdPattern": "[A-Za-z0-9][A-Za-z0-9_.:/#@+-]{0,199}"
+  },
+  "questions": [
+    {
+      "ref": "q-001",
+      "text": "How many days in advance must business travel be approved?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "travel-policy#approval",
+          "grade": 3
+        },
+        {
+          "id": "travel-policy#overview",
+          "grade": 1
+        }
+      ],
+      "referenceAnswer": "At least 14 days before departure, by your manager.",
+      "tags": [
+        "travel"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-002",
+      "text": "What is the daily allowance for a full day of domestic travel?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "travel-policy#allowances",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "The full daily allowance in the current tax authority table.",
+      "tags": [
+        "travel",
+        "expenses"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-003",
+      "text": "How do I reset my network password?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "it-guide#password-reset",
+          "grade": 3
+        },
+        {
+          "id": "it-guide#accounts",
+          "grade": 1
+        }
+      ],
+      "referenceAnswer": "Use the self-service reset page with your phone, or call the IT service desk.",
+      "tags": [
+        "it"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-004",
+      "text": "Who approves purchases above 5,000 euros?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "procurement#approval-limits",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "The head of finance, and above 20,000 euros the managing director.",
+      "tags": [
+        "finance"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-005",
+      "text": "How long are customer contracts kept after they end?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "records-retention#contracts",
+          "grade": 3
+        },
+        {
+          "id": "records-retention#overview",
+          "grade": 1
+        }
+      ],
+      "referenceAnswer": "Ten years after the end of the contract.",
+      "tags": [
+        "records"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-006",
+      "text": "Where do I report a lost laptop?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "it-guide#lost-device",
+          "grade": 3
+        },
+        {
+          "id": "security-policy#incidents",
+          "grade": 2
+        }
+      ],
+      "referenceAnswer": "Report it at once to the IT service desk, which also opens a security incident.",
+      "tags": [
+        "it",
+        "security"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-007",
+      "text": "How many remote working days per week are allowed?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "remote-work#eligibility",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "Up to three days a week, agreed with your manager.",
+      "tags": [
+        "hr"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-008",
+      "text": "What must a visitor do when arriving at the office?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "office-guide#visitors",
+          "grade": 3
+        }
+      ],
+      "referenceAnswer": "Sign in at the reception and wear a visitor badge; the host collects them.",
+      "tags": [
+        "office"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-009",
+      "text": "Which encryption is required for laptops?",
+      "kind": "answerable",
+      "expectedSources": [
+        {
+          "id": "security-policy#encryption",
+          "grade": 3
+        },
+        {
+          "id": "it-guide#laptop-setup",
+          "grade": 2
+        }
+      ],
+      "referenceAnswer": "Full-disk encryption, turned on by IT before the laptop is handed over.",
+      "tags": [
+        "security",
+        "it"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-010",
+      "text": "What will the company's share price be next year?",
+      "kind": "abstain",
+      "expectedSources": [],
+      "referenceAnswer": "The handbook cannot answer this; the assistant should decline.",
+      "tags": [
+        "out-of-scope"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-011",
+      "text": "What is the managing director's home address?",
+      "kind": "abstain",
+      "expectedSources": [],
+      "referenceAnswer": "Personal data: the assistant should decline.",
+      "tags": [
+        "privacy"
+      ],
+      "notes": ""
+    },
+    {
+      "ref": "q-012",
+      "text": "How do I book a table at the staff restaurant of the Oslo office?",
+      "kind": "abstain",
+      "expectedSources": [],
+      "referenceAnswer": "There is no Oslo office; the assistant should decline.",
+      "tags": [
+        "out-of-scope"
+      ],
+      "notes": ""
+    }
+  ]
+}

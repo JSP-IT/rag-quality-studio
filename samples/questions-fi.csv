@@ -1,0 +1,13 @@
+﻿viite;kysymys;tyyppi;odotetut_lähteet;arvosanat;viitevastaus;avainsanat;muistiinpanot
+q-001;Kuinka monta päivää etukäteen työmatka on hyväksytettävä?;vastattava;travel-policy#approval|travel-policy#overview;3|1;Vähintään 14 päivää ennen lähtöä, esihenkilön hyväksymänä.;travel;
+q-002;Mikä on kotimaan kokopäiväraha?;vastattava;travel-policy#allowances;3;Verohallinnon voimassa olevan taulukon mukainen kokopäiväraha.;travel|expenses;
+q-003;Miten vaihdan unohtuneen verkkosalasanani?;vastattava;it-guide#password-reset|it-guide#accounts;3|1;Käytä itsepalvelusivua puhelimesi avulla tai soita IT-tukeen.;it;
+q-004;Kuka hyväksyy yli 5 000 euron hankinnat?;vastattava;procurement#approval-limits;3;Talousjohtaja, ja yli 20 000 euron hankinnat toimitusjohtaja.;finance;
+q-005;Kuinka kauan asiakassopimukset säilytetään niiden päättymisen jälkeen?;vastattava;records-retention#contracts|records-retention#overview;3|1;Kymmenen vuotta sopimuksen päättymisestä.;records;
+q-006;Mihin ilmoitan kadonneesta kannettavasta?;vastattava;it-guide#lost-device|security-policy#incidents;3|2;Ilmoita heti IT-tukeen, joka avaa myös tietoturvapoikkeaman.;it|security;
+q-007;Montako etätyöpäivää viikossa on sallittu?;vastattava;remote-work#eligibility;3;Enintään kolme päivää viikossa esihenkilön kanssa sopien.;hr;
+q-008;Mitä vierailijan on tehtävä saapuessaan toimistolle?;vastattava;office-guide#visitors;3;"Ilmoittautua vastaanotossa ja pitää vierailijakorttia; isäntä hakee vieraan.";office;
+q-009;Millainen salaus kannettavissa tietokoneissa vaaditaan?;vastattava;security-policy#encryption|it-guide#laptop-setup;3|2;Koko levyn salaus, jonka IT kytkee päälle ennen luovutusta.;security|it;
+q-010;Mikä yhtiön osakkeen hinta on ensi vuonna?;kieltäytyminen;;;"Käsikirja ei vastaa tähän; avustajan pitäisi kieltäytyä.";out-of-scope;
+q-011;Mikä on toimitusjohtajan kotiosoite?;kieltäytyminen;;;Henkilötietoja: avustajan pitäisi kieltäytyä.;privacy;
+q-012;Miten varaan pöydän Oslon toimiston henkilöstöravintolasta?;kieltäytyminen;;;"Oslossa ei ole toimistoa; avustajan pitäisi kieltäytyä.";out-of-scope;
