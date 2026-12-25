@@ -5,7 +5,7 @@ import { body, type AppContext } from '../context.ts';
 import type { AppInfo } from '../domain/types.ts';
 import { HttpError } from '../http.ts';
 import { openApiDocument } from '../openapi.ts';
-import { sameSecret } from '../security/crypto.ts';
+import { bearerToken, sameSecret } from '../security/crypto.ts';
 import { parseCookies, SESSION_COOKIE, SESSION_HOURS } from '../security/sessions.ts';
 
 export async function registerMetaRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
@@ -15,7 +15,7 @@ export async function registerMetaRoutes(app: FastifyInstance, ctx: AppContext):
   app.get('/api/v1/openapi.json', async () => document);
 
   app.get('/api/v1/info', async (req): Promise<AppInfo> => {
-    const bearer = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ''))?.[1]?.trim() ?? '';
+    const bearer = bearerToken(req.headers.authorization);
     const authenticated =
       !config.adminToken || sessions.valid(parseCookies(req.headers.cookie)[SESSION_COOKIE]) || (bearer !== '' && sameSecret(bearer, config.adminToken));
     return {
