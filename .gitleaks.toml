@@ -1,0 +1,20 @@
+# Secret scanning configuration (gitleaks), used by .github/workflows/security.yml.
+# The default rules, with exceptions only for exact made-up values in the named files.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up key of the browser tests"
+condition = "AND"
+paths = ['''^playwright\.config\.ts$''']
+regexes = [
+  '''^ZTJlLW9ubHktdGVzdC1rZXktMzItYnl0ZXMtbG9uZyE=$''',
+]
+
+[[allowlists]]
+description = "Made-up key of the screenshot script"
+condition = "AND"
+paths = ['''^scripts/screenshots\.mjs$''']
+regexes = [
+  '''^c2NyZWVuc2hvdHMtb25seS1rZXktMzItYnl0ZXMhISE=$''',
+]
