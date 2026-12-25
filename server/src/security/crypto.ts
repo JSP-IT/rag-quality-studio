@@ -38,3 +38,8 @@ export function sameSecret(a: string, b: string): boolean {
   const hb = createHash('sha256').update(b, 'utf8').digest();
   return timingSafeEqual(ha, hb);
 }
+
+/** The token of an "Authorization: Bearer ..." header, or "". It runs before authentication, so it takes linear time. */
+export function bearerToken(header: string | undefined): string {
+  return header && /^Bearer\s/i.test(header) ? header.slice('Bearer '.length).trim() : '';
+}

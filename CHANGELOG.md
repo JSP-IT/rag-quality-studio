@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Security
+
+- Reading the `Authorization` header takes linear time, so a header full of spaces cannot slow the server down.
+
 ## [0.1.0] - 2026-12-18
 
 First release of RAG Quality Studio: self-hosted evaluation of retrieval quality and citation behaviour in existing

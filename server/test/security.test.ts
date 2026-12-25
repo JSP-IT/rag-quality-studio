@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { parseSecretKey } from '../src/config.ts';
-import { SecretBox } from '../src/security/crypto.ts';
+import { bearerToken, SecretBox } from '../src/security/crypto.ts';
 import { redact } from '../src/security/redact.ts';
 import { assertAddressAllowed, checkUrl, classifyAddress, guardedLookup, parseAllowList, unmapIPv4, type NetworkPolicy } from '../src/security/ssrf.ts';
 
 const closed: NetworkPolicy = { allowPrivateNetworks: false, allowList: { hosts: [], cidrs: [] } };
 const open: NetworkPolicy = { allowPrivateNetworks: true, allowList: { hosts: [], cidrs: [] } };
+
+describe('bearer token', () => {
+  it('reads the token of the header', () => {
+    expect(bearerToken('Bearer abc')).toBe('abc');
+    expect(bearerToken('bearer   abc ')).toBe('abc');
+    for (const other of [undefined, '', 'Bearer', 'Bearer ', 'Bearerabc', 'Basic abc']) expect(bearerToken(other)).toBe('');
+  });
+});
 
 describe('SSRF guard', () => {
   it.each([

@@ -17,7 +17,7 @@ import { registerDatasetRoutes } from './routes/datasets.ts';
 import { registerEndpointRoutes } from './routes/endpoints.ts';
 import { registerMetaRoutes } from './routes/meta.ts';
 import { registerRunRoutes } from './routes/runs.ts';
-import { SecretBox, sameSecret } from './security/crypto.ts';
+import { bearerToken, SecretBox, sameSecret } from './security/crypto.ts';
 import { parseCookies, Sessions, SESSION_COOKIE } from './security/sessions.ts';
 import { Runner } from './services/runner.ts';
 import { Store } from './services/store.ts';
@@ -127,8 +127,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     const path = pathOf(req.url);
     if (!path.startsWith('/api/')) return;
     const method = req.method.toUpperCase();
-    const authHeader = String(req.headers.authorization ?? '');
-    const bearer = /^Bearer\s+(.+)$/i.exec(authHeader)?.[1]?.trim();
+    const bearer = bearerToken(req.headers.authorization);
     let viaBearer = false;
     if (config.adminToken) {
       if (bearer && sameSecret(bearer, config.adminToken)) viaBearer = true;
