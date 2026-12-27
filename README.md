@@ -115,7 +115,7 @@ docker run -d -p 127.0.0.1:8080:8080 -v rqs-data:/data --read-only --tmpfs /tmp 
 
 Keep the `SECRET_KEY` you use: without the same key the stored credentials cannot be read.
 
-**From a release:** download `rag-quality-studio-v0.1.0.tar.gz` (or `.zip`) from the
+**From a release:** download `rag-quality-studio-v0.2.0.tar.gz` (or `.zip`) from the
 [releases](https://github.com/JSP-IT/rag-quality-studio/releases), check it against `SHA256SUMS`, then:
 
 ```bash
