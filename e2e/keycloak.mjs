@@ -183,12 +183,12 @@ try {
     await other.goto(`${home}/#/account`);
     await other.waitForURL(`${auth}/**`);
     await enter(other, 'onni');
-    await other.getByText('Auditor', { exact: true }).waitFor();
+    await other.getByRole('definition').filter({ hasText: /^Auditor/ }).waitFor();
     const [{ id: app }] = await admin('GET', `/clients?clientId=${client}`);
     await admin('POST', `/users/${await idOf('onni')}/role-mappings/clients/${app}`, [await admin('GET', `/clients/${app}/roles/operator`)]);
     // Keycloak knows the person still, so nothing is asked.
     await other.goto(`${home}/auth/oidc/login?next=%2F%23%2Faccount`);
-    await other.getByText('Operator', { exact: true }).waitFor();
+    await other.getByRole('definition').filter({ hasText: /^Operator/ }).waitFor();
   });
 
   await step('a session that is ended in Keycloak ends here at once', async () => {
