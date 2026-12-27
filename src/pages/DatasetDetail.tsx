@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { kindLabel } from '../../server/src/reports/labels.ts';
 import { api, links, type Dataset, type Language, type Question, type QuestionBody } from '../api';
 import { QuestionForm } from '../components/QuestionForm';
-import { Badge, Checkbox, Empty, ErrorNotice, Field, Loading, Notice, PageHeader, readFile, useAppState, useLoad, useToast } from '../components/ui';
+import { Badge, Checkbox, Empty, ErrorNotice, Field, Loading, Notice, PageHeader, readFile, useAppState, useCan, useCanDelete, useLoad, useToast } from '../components/ui';
 import { dateTime } from '../format';
 import { useI18n } from '../i18n';
 import { navigate, paths } from '../router';
@@ -28,6 +28,8 @@ export function DatasetDetail({ id }: { id: string }) {
 function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questions: Question[]; reload: () => void }) {
   const { t, language } = useI18n();
   const toast = useToast();
+  const mayWork = useCan()('work');
+  const mayDelete = useCanDelete(dataset);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -85,9 +87,11 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
         }
         actions={
           <>
-            <a className="button" href={paths.newRun(dataset.id)}>
-              {t('datasets.run')}
-            </a>
+            {mayWork ? (
+              <a className="button" href={paths.newRun(dataset.id)}>
+                {t('datasets.run')}
+              </a>
+            ) : null}
             <a className="button button-secondary" href={links.datasetExport(dataset.id, 'json', language)} download>
               {t('datasets.exportJson')}
             </a>
@@ -107,17 +111,19 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
       <section aria-labelledby="questions-heading">
         <div className="section-header">
           <h2 id="questions-heading">{t('questions.title', { count: questions.length })}</h2>
-          <div className="actions">
-            <button type="button" onClick={() => setEditing('new')} disabled={editing === 'new'}>
-              {t('questions.add')}
-            </button>
-            <label className="button button-secondary file-button">
-              {t('questions.importCsv')}
-              <input type="file" accept="text/csv,.csv" className="visually-hidden" onChange={(e) => void importCsv(e.target.files?.[0])} />
-            </label>
-          </div>
+          {mayWork ? (
+            <div className="actions">
+              <button type="button" onClick={() => setEditing('new')} disabled={editing === 'new'}>
+                {t('questions.add')}
+              </button>
+              <label className="button button-secondary file-button">
+                {t('questions.importCsv')}
+                <input type="file" accept="text/csv,.csv" className="visually-hidden" onChange={(e) => void importCsv(e.target.files?.[0])} />
+              </label>
+            </div>
+          ) : null}
         </div>
-        <p className="hint">{t('questions.csvHint')}</p>
+        {mayWork ? <p className="hint">{t('questions.csvHint')}</p> : null}
         {editing === 'new' ? <QuestionForm question={null} onSave={(body) => saveQuestion(null, body)} onCancel={() => setEditing(null)} /> : null}
         {questions.length ? (
           <div className="table-wrap">
@@ -130,9 +136,11 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
                   <th scope="col">{t('questions.kind')}</th>
                   <th scope="col">{t('questions.expected')}</th>
                   <th scope="col">{t('questions.tags')}</th>
-                  <th scope="col">
-                    <span className="visually-hidden">{t('common.actions')}</span>
-                  </th>
+                  {mayWork ? (
+                    <th scope="col">
+                      <span className="visually-hidden">{t('common.actions')}</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -167,14 +175,21 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
                         )}
                       </td>
                       <td>{q.tags.join(', ') || '–'}</td>
-                      <td className="row-actions">
-                        <button type="button" className="button-ghost" onClick={() => setEditing(q.id)} aria-label={t('questions.editLabel', { ref: q.ref || q.position })}>
-                          {t('common.edit')}
-                        </button>
-                        <button type="button" className="button-ghost danger" onClick={() => void removeQuestion(q)} aria-label={t('questions.deleteLabel', { ref: q.ref || q.position })}>
-                          {t('common.delete')}
-                        </button>
-                      </td>
+                      {mayWork ? (
+                        <td className="row-actions">
+                          <button type="button" className="button-ghost" onClick={() => setEditing(q.id)} aria-label={t('questions.editLabel', { ref: q.ref || q.position })}>
+                            {t('common.edit')}
+                          </button>
+                          <button
+                            type="button"
+                            className="button-ghost danger"
+                            onClick={() => void removeQuestion(q)}
+                            aria-label={t('questions.deleteLabel', { ref: q.ref || q.position })}
+                          >
+                            {t('common.delete')}
+                          </button>
+                        </td>
+                      ) : null}
                     </tr>
                   ),
                 )}
@@ -182,19 +197,21 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
             </table>
           </div>
         ) : (
-          <Empty>{t('questions.none')}</Empty>
+          <Empty>{mayWork ? t('questions.none') : t('questions.noneYet')}</Empty>
         )}
       </section>
 
       <DatasetSettings dataset={dataset} onSaved={reload} />
 
-      <section className="card danger-zone" aria-labelledby="delete-dataset">
-        <h2 id="delete-dataset">{t('datasets.deleteTitle')}</h2>
-        <p>{t('datasets.deleteText')}</p>
-        <button type="button" className="button-danger" onClick={() => void removeDataset()}>
-          {t('datasets.delete')}
-        </button>
-      </section>
+      {mayDelete ? (
+        <section className="card danger-zone" aria-labelledby="delete-dataset">
+          <h2 id="delete-dataset">{t('datasets.deleteTitle')}</h2>
+          <p>{t('datasets.deleteText')}</p>
+          <button type="button" className="button-danger" onClick={() => void removeDataset()}>
+            {t('datasets.delete')}
+          </button>
+        </section>
+      ) : null}
     </>
   );
 }
@@ -202,6 +219,7 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
 function DatasetSettings({ dataset, onSaved }: { dataset: Dataset; onSaved: () => void }) {
   const { t, language } = useI18n();
   const { info } = useAppState();
+  const mayWork = useCan()('work');
   const toast = useToast();
   const [name, setName] = useState(dataset.name);
   const [description, setDescription] = useState(dataset.description);
@@ -230,39 +248,43 @@ function DatasetSettings({ dataset, onSaved }: { dataset: Dataset; onSaved: () =
     <form className="card form" onSubmit={save} aria-labelledby="dataset-settings">
       <h2 id="dataset-settings">{t('datasets.settings')}</h2>
       <ErrorNotice error={error} />
-      <Field label={t('datasets.name')}>{(id) => <input id={id} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-      <Field label={t('datasets.description')}>
-        {(id) => <textarea id={id} rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />}
-      </Field>
-      <div className="row">
-        <Field label={t('datasets.language')} hint={t('datasets.languageHint')}>
-          {(id, hint) => (
-            <select id={id} aria-describedby={hint} value={datasetLanguage} onChange={(e) => setDatasetLanguage(e.target.value as Language)}>
-              <option value="en">English</option>
-              <option value="fi">Suomi</option>
-            </select>
-          )}
+      <fieldset className="plain-fieldset" disabled={!mayWork}>
+        <Field label={t('datasets.name')}>{(id) => <input id={id} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label={t('datasets.description')}>
+          {(id) => <textarea id={id} rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />}
         </Field>
-        <Field label={t('datasets.pattern')} hint={t('datasets.patternHint')}>
-          {(id, hint) => <input id={id} aria-describedby={hint} className="mono" required maxLength={500} value={pattern} onChange={(e) => setPattern(e.target.value)} />}
-        </Field>
-      </div>
-      {info.judgeEnabled ? (
-        <fieldset>
-          <legend>{t('judge.title')}</legend>
-          <Checkbox label={t('datasets.judgeAuthorise')} hint={t('datasets.judgeAuthoriseHint')} checked={judgeAuthorised} onChange={setJudgeAuthorised} />
-          {dataset.judgeAuthorised && dataset.judgeAuthorisedAt ? (
-            <p className="hint">{t('datasets.judgeAuthorisedAt', { date: dateTime(dataset.judgeAuthorisedAt, language) })}</p>
-          ) : null}
-        </fieldset>
-      ) : dataset.judgeAuthorised ? (
-        <Notice>{t('datasets.judgeAuthorisedButOff')}</Notice>
+        <div className="row">
+          <Field label={t('datasets.language')} hint={t('datasets.languageHint')}>
+            {(id, hint) => (
+              <select id={id} aria-describedby={hint} value={datasetLanguage} onChange={(e) => setDatasetLanguage(e.target.value as Language)}>
+                <option value="en">English</option>
+                <option value="fi">Suomi</option>
+              </select>
+            )}
+          </Field>
+          <Field label={t('datasets.pattern')} hint={t('datasets.patternHint')}>
+            {(id, hint) => <input id={id} aria-describedby={hint} className="mono" required maxLength={500} value={pattern} onChange={(e) => setPattern(e.target.value)} />}
+          </Field>
+        </div>
+        {info.judgeEnabled ? (
+          <fieldset>
+            <legend>{t('judge.title')}</legend>
+            <Checkbox label={t('datasets.judgeAuthorise')} hint={t('datasets.judgeAuthoriseHint')} checked={judgeAuthorised} onChange={setJudgeAuthorised} />
+            {dataset.judgeAuthorised && dataset.judgeAuthorisedAt ? (
+              <p className="hint">{t('datasets.judgeAuthorisedAt', { date: dateTime(dataset.judgeAuthorisedAt, language) })}</p>
+            ) : null}
+          </fieldset>
+        ) : dataset.judgeAuthorised ? (
+          <Notice>{t('datasets.judgeAuthorisedButOff')}</Notice>
+        ) : null}
+      </fieldset>
+      {mayWork ? (
+        <div className="actions">
+          <button type="submit" disabled={busy}>
+            {t('common.save')}
+          </button>
+        </div>
       ) : null}
-      <div className="actions">
-        <button type="submit" disabled={busy}>
-          {t('common.save')}
-        </button>
-      </div>
     </form>
   );
 }

@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from 'react';
-import { api, links, type Judge, type Language } from '../api';
-import { ErrorNotice, Field, Notice, PageHeader, readFile, useAppState, useLoad, useToast } from '../components/ui';
+import { Fragment, useState, type FormEvent } from 'react';
+import { api, links, type Judge, type Language, type ServerSettings } from '../api';
+import { ErrorNotice, Field, Notice, PageHeader, readFile, useAppState, useCan, useLoad, useToast } from '../components/ui';
+import { integer } from '../format';
 import { useI18n } from '../i18n';
+import { THEMES, type Theme } from '../preferences';
 
 export function Settings() {
   const { t } = useI18n();
-  const { info, language, setLanguage } = useAppState();
+  const { info, language, setLanguage, theme, setTheme } = useAppState();
+  const can = useCan();
   return (
     <>
       <PageHeader title={t('settings.title')} />
@@ -19,10 +22,21 @@ export function Settings() {
             </select>
           )}
         </Field>
-        <p className="hint">{t('settings.theme')}</p>
+        <Field label={t('settings.theme')} hint={t('settings.themeHint')}>
+          {(id, hint) => (
+            <select id={id} aria-describedby={hint} value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+              {THEMES.map((v) => (
+                <option key={v} value={v}>
+                  {t(`theme.${v}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       </section>
-      <JudgeSettings />
-      <Backup />
+      {can('admin') ? <JudgeSettings /> : null}
+      {can('admin') ? <Backup /> : null}
+      {can('audit') ? <Server /> : null}
       <section className="card" aria-labelledby="set-about">
         <h2 id="set-about">{t('settings.about')}</h2>
         <dl className="pairs">
@@ -44,6 +58,46 @@ export function Settings() {
         <p className="hint">{t('common.disclaimer')}</p>
       </section>
     </>
+  );
+}
+
+/** What the environment variables say, for administrators and auditors. Secrets are only set or not set. */
+function Server() {
+  const { t, language } = useI18n();
+  const { data, error } = useLoad(() => api.serverSettings(), []);
+  const yes = (value: boolean) => (value ? t('common.yes') : t('common.no'));
+  const rows = (s: ServerSettings): [string, string][] => [
+    ['PUBLIC_URL', s.publicUrl ?? '–'],
+    ['ALLOWED_HOSTS', s.allowedHosts.join(', ') || '–'],
+    ['TRUST_PROXY', yes(s.trustProxy)],
+    ['COOKIE_SECURE', yes(s.cookieSecure)],
+    ['ADMIN_TOKEN', s.adminTokenSet ? t('server.set') : t('server.notSet')],
+    ['SECRET_KEY', s.secretKeySet ? t('server.set') : t('server.notSet')],
+    ['ALLOW_PRIVATE_NETWORKS', yes(s.allowPrivateNetworks)],
+    ['ENDPOINT_ALLOW_LIST', s.endpointAllowList.join(', ') || '–'],
+    ['MAX_TIMEOUT_MS', integer(s.maxTimeoutMs, language)],
+    ['MAX_RESPONSE_BYTES', integer(s.maxResponseBytes, language)],
+    ['JUDGE_ENABLED', yes(s.judgeEnabled)],
+    ['AUDIT_RETENTION_DAYS', integer(s.auditRetentionDays, language)],
+  ];
+  return (
+    <section className="card" aria-labelledby="set-server">
+      <h2 id="set-server">{t('server.title')}</h2>
+      <p>{t('server.intro')}</p>
+      <ErrorNotice error={error} />
+      {data ? (
+        <dl className="pairs">
+          {rows(data).map(([name, value]) => (
+            <Fragment key={name}>
+              <dt>
+                <code>{name}</code>
+              </dt>
+              <dd>{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : null}
+    </section>
   );
 }
 
@@ -104,7 +158,8 @@ function JudgeSettings() {
         <ul className="plain judge-list">
           {list.data.map((j) => (
             <li key={j.id}>
-              <strong>{j.name}</strong> · <code>{j.model}</code> · <code className="break">{j.url}</code> · {j.hasSecret ? t('endpoints.credentialStored') : t('endpoints.credentialNone')}{' '}
+              <strong>{j.name}</strong> · <code>{j.model}</code> · <code className="break">{j.url}</code> ·{' '}
+              {j.hasSecret ? t('endpoints.credentialStored') : t('endpoints.credentialNone')}{' '}
               <button type="button" className="button-ghost danger" onClick={() => void remove(j)} aria-label={t('judge.deleteLabel', { name: j.name })}>
                 {t('common.delete')}
               </button>
@@ -124,7 +179,17 @@ function JudgeSettings() {
           {(id, hint) => <input id={id} aria-describedby={hint} type="url" required className="mono" value={url} onChange={(e) => setUrl(e.target.value)} />}
         </Field>
         <Field label={t('credential.value')} hint={t('credential.hint')}>
-          {(id, hint) => <input id={id} aria-describedby={hint} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} disabled={!info.secretsAvailable} />}
+          {(id, hint) => (
+            <input
+              id={id}
+              aria-describedby={hint}
+              type="password"
+              autoComplete="off"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              disabled={!info.secretsAvailable}
+            />
+          )}
         </Field>
         {!info.secretsAvailable ? <Notice tone="warning">{t('credential.noKey')}</Notice> : null}
         <div className="actions">

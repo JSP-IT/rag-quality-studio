@@ -1,20 +1,23 @@
 import { api } from '../api';
-import { Badge, Empty, ErrorNotice, Loading, PageHeader, useLoad } from '../components/ui';
+import { Badge, Empty, ErrorNotice, Loading, PageHeader, useCan, useLoad } from '../components/ui';
 import { dateTime } from '../format';
 import { useI18n } from '../i18n';
 import { paths } from '../router';
 
 export function Endpoints() {
   const { t, language } = useI18n();
+  const manage = useCan()('admin');
   const list = useLoad(() => api.endpoints(), []);
   return (
     <>
       <PageHeader
         title={t('endpoints.title')}
         actions={
-          <a className="button" href={paths.endpoint(null)}>
-            {t('endpoints.new')}
-          </a>
+          manage ? (
+            <a className="button" href={paths.endpoint(null)}>
+              {t('endpoints.new')}
+            </a>
+          ) : null
         }
       >
         <p className="lead">{t('endpoints.intro')}</p>
@@ -57,7 +60,7 @@ export function Endpoints() {
             </table>
           </div>
         ) : (
-          <Empty>{t('endpoints.none')}</Empty>
+          <Empty>{manage ? t('endpoints.none') : t('endpoints.noneYet')}</Empty>
         )
       ) : list.loading ? (
         <Loading />

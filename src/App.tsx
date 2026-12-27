@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, setApiLanguage, setUnauthorizedHandler, type AppInfo, type Language } from './api';
-import { AppStateContext, ErrorNotice, Loading, ToastProvider, useAppState, useToast, type AppState } from './components/ui';
-import { I18nProvider, initialLanguage, saveLanguage, useI18n, type MessageKey } from './i18n';
+import { api, setApiLanguage, setRefusedHandler, type AppInfo, type Language, type Permission } from './api';
+import { AppStateContext, ErrorNotice, Loading, NotAllowed, ToastProvider, useAppState, useCan, useToast, type AppState } from './components/ui';
+import { I18nProvider, useI18n, type MessageKey } from './i18n';
+import { Account } from './pages/Account';
+import { AuditLog } from './pages/AuditLog';
 import { Compare } from './pages/Compare';
 import { DatasetDetail } from './pages/DatasetDetail';
 import { Datasets } from './pages/Datasets';
@@ -9,22 +11,22 @@ import { EndpointEdit } from './pages/EndpointEdit';
 import { Endpoints } from './pages/Endpoints';
 import { Home } from './pages/Home';
 import { NewRun } from './pages/NewRun';
+import { People } from './pages/People';
 import { RunDetail } from './pages/RunDetail';
 import { Runs } from './pages/Runs';
 import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
+import { usePreferences } from './preferences';
 import { parseRoute, paths, sectionOf, useHash, type Route, type Section } from './router';
 
 export function App() {
-  const [language, setLanguageState] = useState<Language>(initialLanguage);
+  const preferences = usePreferences();
+  const { language } = preferences;
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
 
   setApiLanguage(language);
-  useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
 
   const reloadInfo = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
@@ -43,24 +45,21 @@ export function App() {
   }, [tick]);
 
   useEffect(() => {
-    // A 401 from any request means the session ended: ask for the token again.
-    setUnauthorizedHandler(() => setInfo((i) => (i ? { ...i, authenticated: false } : i)));
-  }, []);
+    // The session ended, or an administrator changed the level: ask the server what holds now.
+    setRefusedHandler((signedOut) => {
+      if (signedOut) setInfo((i) => (i ? { ...i, authenticated: false } : i));
+      reloadInfo();
+    });
+  }, [reloadInfo]);
 
-  const setLanguage = useCallback((value: Language) => {
-    saveLanguage(value);
-    setApiLanguage(value);
-    setLanguageState(value);
-  }, []);
-
-  const state = useMemo<AppState | null>(() => (info ? { info, language, setLanguage, reloadInfo } : null), [info, language, setLanguage, reloadInfo]);
+  const state = useMemo<AppState | null>(() => (info ? { info, ...preferences, reloadInfo } : null), [info, preferences, reloadInfo]);
 
   return (
     <I18nProvider language={language}>
       <ToastProvider>
         {state ? (
           <AppStateContext.Provider value={state}>
-            {state.info.authRequired && !state.info.authenticated ? <SignIn /> : <Shell />}
+            {state.info.authenticated ? <Shell /> : <SignIn />}
           </AppStateContext.Provider>
         ) : (
           <main className="boot" id="main">
@@ -72,18 +71,21 @@ export function App() {
   );
 }
 
-const NAV: { section: Section; href: string; label: MessageKey }[] = [
+const NAV: { section: Section; href: string; label: MessageKey; needs?: Permission }[] = [
   { section: 'home', href: paths.home(), label: 'nav.home' },
   { section: 'datasets', href: paths.datasets(), label: 'nav.datasets' },
   { section: 'endpoints', href: paths.endpoints(), label: 'nav.endpoints' },
   { section: 'runs', href: paths.runs(), label: 'nav.runs' },
   { section: 'compare', href: paths.compare(), label: 'nav.compare' },
+  { section: 'people', href: paths.people(), label: 'nav.people', needs: 'audit' },
+  { section: 'audit', href: paths.audit(), label: 'nav.audit', needs: 'audit' },
   { section: 'settings', href: paths.settings(), label: 'nav.settings' },
 ];
 
 function Shell() {
   const { t, language } = useI18n();
   const { info, setLanguage, reloadInfo } = useAppState();
+  const can = useCan();
   const toast = useToast();
   const hash = useHash();
   const route = parseRoute(hash);
@@ -120,7 +122,7 @@ function Shell() {
         </a>
         <nav aria-label={t('nav.label')}>
           <ul>
-            {NAV.map((item) => (
+            {NAV.filter((item) => !item.needs || can(item.needs)).map((item) => (
               <li key={item.section}>
                 <a href={item.href} aria-current={section === item.section ? 'page' : undefined}>
                   {t(item.label)}
@@ -137,6 +139,11 @@ function Shell() {
             <option value="en">English</option>
             <option value="fi">Suomi</option>
           </select>
+          {info.person ? (
+            <a className="account-link" href={paths.account()} aria-label={t('account.link', { name: info.person.name })} aria-current={section === 'account' ? 'page' : undefined}>
+              {info.person.name}
+            </a>
+          ) : null}
           {info.authRequired ? (
             <button type="button" className="button-ghost" onClick={signOut}>
               {t('auth.signOut')}
@@ -174,6 +181,12 @@ function titleKey(route: Route): MessageKey {
       return 'runs.new';
     case 'compare':
       return 'nav.compare';
+    case 'people':
+      return 'nav.people';
+    case 'audit':
+      return 'nav.audit';
+    case 'account':
+      return 'account.title';
     case 'settings':
       return 'nav.settings';
     default:
@@ -182,6 +195,11 @@ function titleKey(route: Route): MessageKey {
 }
 
 function Page({ route }: { route: Route }) {
+  const { info } = useAppState();
+  const can = useCan();
+  if ((route.page === 'people' || route.page === 'audit') && !can('audit')) return <NotAllowed />;
+  if (route.page === 'newRun' && !can('work')) return <NotAllowed />;
+  if (route.page === 'endpoint' && route.id === null && !can('admin')) return <NotAllowed />;
   switch (route.page) {
     case 'home':
       return <Home />;
@@ -201,6 +219,12 @@ function Page({ route }: { route: Route }) {
       return <RunDetail key={route.id} id={route.id} />;
     case 'compare':
       return <Compare baseline={route.baseline} candidate={route.candidate} />;
+    case 'people':
+      return <People />;
+    case 'audit':
+      return <AuditLog />;
+    case 'account':
+      return info.person ? <Account person={info.person} /> : <NotFound />;
     case 'settings':
       return <Settings />;
     default:

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { abstentionRules, kindLabel, metricLabel, outcomeLabel, reportText } from '../../server/src/reports/labels.ts';
 import { api, links, type Run, type RunResult } from '../api';
 import { RunStatusBadge, runName } from '../components/RunTable';
-import { Badge, ErrorNotice, Loading, Notice, PageHeader, useLoad, useToast } from '../components/ui';
+import { Badge, ErrorNotice, Loading, Notice, PageHeader, useCan, useCanDelete, useLoad, useToast } from '../components/ui';
 import { atLargestK, dateTime, integer, metric } from '../format';
 import { useI18n } from '../i18n';
 import { navigate, paths } from '../router';
@@ -38,6 +38,8 @@ export function RunDetail({ id }: { id: string }) {
 function RunView({ run, results, reload }: { run: Run; results: RunResult[]; reload: () => void }) {
   const { t, language } = useI18n();
   const toast = useToast();
+  const mayWork = useCan()('work');
+  const mayDelete = useCanDelete(run);
   const [error, setError] = useState<unknown>(null);
   const others = useLoad(() => api.runs(run.datasetId), [run.datasetId]);
   const s = run.summary;
@@ -74,7 +76,7 @@ function RunView({ run, results, reload }: { run: Run; results: RunResult[]; rel
           </>
         }
         actions={
-          isActive(run) ? (
+          isActive(run) && mayWork ? (
             <button type="button" className="button-secondary" onClick={() => void cancel()}>
               {t('run.cancel')}
             </button>
@@ -283,7 +285,7 @@ function RunView({ run, results, reload }: { run: Run; results: RunResult[]; rel
         </>
       ) : null}
 
-      {!isActive(run) ? (
+      {!isActive(run) && mayDelete ? (
         <section className="card danger-zone" aria-labelledby="run-delete">
           <h2 id="run-delete">{t('run.deleteTitle')}</h2>
           <button type="button" className="button-danger" onClick={() => void remove()}>

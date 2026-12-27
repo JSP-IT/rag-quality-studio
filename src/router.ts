@@ -11,10 +11,13 @@ export type Route =
   | { page: 'newRun'; datasetId: string | null }
   | { page: 'run'; id: string }
   | { page: 'compare'; baseline: string | null; candidate: string | null }
+  | { page: 'people' }
+  | { page: 'audit' }
+  | { page: 'account' }
   | { page: 'settings' }
   | { page: 'notFound' };
 
-export type Section = 'home' | 'datasets' | 'endpoints' | 'runs' | 'compare' | 'settings';
+export type Section = 'home' | 'datasets' | 'endpoints' | 'runs' | 'compare' | 'people' | 'audit' | 'account' | 'settings';
 
 export function parseRoute(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '');
@@ -31,6 +34,9 @@ export function parseRoute(hash: string): Route {
   if (first === 'runs' && second === 'new' && parts.length === 2) return { page: 'newRun', datasetId: params.get('dataset') };
   if (first === 'runs' && second && parts.length === 2) return { page: 'run', id: second };
   if (first === 'compare' && parts.length === 1) return { page: 'compare', baseline: params.get('baseline'), candidate: params.get('candidate') };
+  if (first === 'people' && parts.length === 1) return { page: 'people' };
+  if (first === 'audit' && parts.length === 1) return { page: 'audit' };
+  if (first === 'account' && parts.length === 1) return { page: 'account' };
   if (first === 'settings' && parts.length === 1) return { page: 'settings' };
   return { page: 'notFound' };
 }
@@ -49,12 +55,10 @@ export function sectionOf(route: Route): Section | null {
     case 'newRun':
     case 'run':
       return 'runs';
-    case 'compare':
-      return 'compare';
-    case 'settings':
-      return 'settings';
-    default:
+    case 'notFound':
       return null;
+    default:
+      return route.page;
   }
 }
 
@@ -76,6 +80,9 @@ export const paths = {
     const s = p.toString();
     return `#/compare${s ? `?${s}` : ''}`;
   },
+  people: () => '#/people',
+  audit: () => '#/audit',
+  account: () => '#/account',
   settings: () => '#/settings',
 };
 

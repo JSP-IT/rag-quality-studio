@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, type Language } from '../api';
-import { Badge, Empty, ErrorNotice, Field, Loading, PageHeader, readFile, useLoad, useToast } from '../components/ui';
+import { Badge, Empty, ErrorNotice, Field, Loading, PageHeader, readFile, useCan, useLoad, useToast } from '../components/ui';
 import { dateTime, integer } from '../format';
 import { useI18n } from '../i18n';
 import { navigate, paths } from '../router';
@@ -8,6 +8,7 @@ import { navigate, paths } from '../router';
 export function Datasets() {
   const { t, language } = useI18n();
   const toast = useToast();
+  const mayWork = useCan()('work');
   const list = useLoad(() => api.datasets(), []);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -55,15 +56,17 @@ export function Datasets() {
       <PageHeader
         title={t('datasets.title')}
         actions={
-          <>
-            <button type="button" onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
-              {t('datasets.new')}
-            </button>
-            <label className="button button-secondary file-button">
-              {t('datasets.import')}
-              <input type="file" accept="application/json,.json" className="visually-hidden" onChange={(e) => void importFile(e.target.files?.[0])} />
-            </label>
-          </>
+          mayWork ? (
+            <>
+              <button type="button" onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
+                {t('datasets.new')}
+              </button>
+              <label className="button button-secondary file-button">
+                {t('datasets.import')}
+                <input type="file" accept="application/json,.json" className="visually-hidden" onChange={(e) => void importFile(e.target.files?.[0])} />
+              </label>
+            </>
+          ) : null
         }
       >
         <p className="lead">{t('datasets.intro')}</p>
@@ -127,7 +130,7 @@ export function Datasets() {
             </table>
           </div>
         ) : (
-          <Empty>{t('datasets.none')}</Empty>
+          <Empty>{mayWork ? t('datasets.none') : t('datasets.noneYet')}</Empty>
         )
       ) : list.loading ? (
         <Loading />

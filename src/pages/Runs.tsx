@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api, type Run } from '../api';
 import { RunTable } from '../components/RunTable';
-import { Empty, ErrorNotice, Loading, Notice, PageHeader, useLoad } from '../components/ui';
+import { Empty, ErrorNotice, Loading, Notice, PageHeader, useCan, useLoad } from '../components/ui';
 import { useI18n } from '../i18n';
 import { navigate, paths } from '../router';
 
 export function Runs() {
   const { t } = useI18n();
+  const mayWork = useCan()('work');
   const list = useLoad(() => api.runs(), []);
   const [selected, setSelected] = useState<string[]>([]);
   const runs = list.data ?? [];
@@ -35,9 +36,11 @@ export function Runs() {
         title={t('runs.title')}
         actions={
           <>
-            <a className="button" href={paths.newRun()}>
-              {t('runs.new')}
-            </a>
+            {mayWork ? (
+              <a className="button" href={paths.newRun()}>
+                {t('runs.new')}
+              </a>
+            ) : null}
             <button type="button" className="button-secondary" disabled={!sameDataset} onClick={() => navigate(paths.compare(baseline!.id, candidate!.id))}>
               {t('runs.compareSelected')}
             </button>
