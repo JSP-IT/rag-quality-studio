@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
+### Fixed
+
+- The name of the person and *Sign out* stay on one line in the top bar, and the language menu is only as wide as it needs.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
@@ -93,6 +99,7 @@ RAG systems.
 - Docker image for `linux/amd64` and `linux/arm64` running as an unprivileged user with a read-only root filesystem,
   `compose.yaml`, and release archives with checksums.
 
-[Unreleased]: https://github.com/JSP-IT/rag-quality-studio/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/rag-quality-studio/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/JSP-IT/rag-quality-studio/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/rag-quality-studio/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JSP-IT/rag-quality-studio/releases/tag/v0.1.0

@@ -229,6 +229,11 @@ h1:focus {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  white-space: nowrap;
+}
+
+.topbar-tools select {
+  width: auto;
 }
 
 main {
