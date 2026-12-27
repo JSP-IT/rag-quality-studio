@@ -50,11 +50,15 @@ password to the person yourself and ask them to change it under *My account*.
 | Load and remove the demo; export and import the installation | | | | Yes |
 | See the audit log, the people and the server settings (never secrets) | | Yes | | Yes |
 | Add people, change levels, close accounts, give new passwords | | | | Yes |
+| Make and revoke tokens of programs (an auditor sees the list) | | | | Yes |
 | Change their own password | Yes | Yes | Yes | Yes |
 
 The names in Finnish are *Lukija*, *Auditoija*, *Käyttäjä* and *Ylläpitäjä*.
 
 - An **auditor** changes nothing in the studio. The level is not a step between the others: it is reading, and the log.
+- The address of an endpoint or of a language model may hold a key after the question mark. Only administrators see that part, and a
+  user name in the address. Of the extra headers of an endpoint, others see the names, with `•••` in place of the values. Downloaded
+  reports are the same for everyone and have neither. *Export everything* has them whole, because it is for restoring.
 - An endpoint sends questions to another server, so only an administrator makes and changes endpoints.
 - **Their own** work is what the person has made while signed in. What was made in version 0.1, without signing in, with
   `ADMIN_TOKEN` or by importing the installation has no maker, and only an administrator can delete it. Deleting a dataset
@@ -78,12 +82,43 @@ npm run reset-password --workspace server -- aino@example.com             # sour
 
 The command uses `DATABASE_PATH` like the server does. It is written to the audit log.
 
+## Tokens of programs
+
+A script, a CI job or another application uses the API with a token of its own: `Authorization: Bearer rqs_…`. An
+administrator makes it under *People → Tokens of programs* and chooses
+
+- a **purpose**, the name that the audit log shows;
+- a **level**: viewer, auditor or operator. A token is never an administrator, so it cannot manage tokens, people, passwords,
+  endpoints or credentials. To start runs, choose *operator*; to read results, *viewer* is enough;
+- **how long it works**: 90 days if you choose nothing else, at most 365.
+
+The token is shown once, and the server keeps only its hash. The list tells when each was last used. **Revoke** a token at any
+time; it stops working at once. To renew one, make a new token, change it in the program and revoke the old one.
+
+What a program makes is its own work, so an operator token deletes only what the same token has made, and a person who is an
+operator cannot delete it. Administrators delete everything. A new token is a new maker, also with the same name.
+
+- A token is only for programs. It cannot be used on the sign-in page.
+- A token that is wrong, expired or revoked always gets `401`, also in an installation where nobody signs in. So does any other
+  `Authorization: Bearer` value, so a proxy in front must not add its own to the requests.
+- While nobody signs in, no tokens can be made: first make the first administrator (or use `ADMIN_TOKEN`).
+- Tokens work in the same way with [single sign-on](single-sign-on.md). They do not end when the account of the person who made
+  them is closed; revoke them too, if that is what you mean.
+- Every token begins with `rqs_`, so that a scanner of secrets can find one that has leaked:
+  `rqs_[A-Za-z0-9_-]{43}`.
+- Tokens are not in *Export everything*.
+
+**Starting a run only once.** A program that may be interrupted sends a header `Idempotency-Key` with `POST /api/v1/runs`, for example the
+number of its own job. When it sends the same request again with the same key, it gets the run that was already started
+(`200` instead of `202`). The same key with other content is refused (`409 idempotency_key_reused`). The key belongs to the
+token and is kept as long as the run.
+
 ## ADMIN_TOKEN
 
-`ADMIN_TOKEN` is for scripts and CI: `Authorization: Bearer <token>` has all the rights of an administrator, before and
-after people have been added. It is one token for the whole installation; there are no tokens for single persons or programs.
-Its actions are in the audit log as *Administrator token*. If no program needs it, remove it once the first administrator
-has been made.
+`ADMIN_TOKEN` has all the rights of an administrator, before and after people have been added. It is one token for the whole
+installation, it does not expire, and in the audit log every program that uses it is the same *Administrator token*. Use it for
+setting up an installation automatically, and **tokens of programs for everything else**. If no program needs it, remove it once
+the first administrator has been made.
 
 ## Audit log
 
@@ -91,6 +126,7 @@ Administrators and auditors see under *Audit log* who did what, to what and when
 
 - signing in and out, failed attempts and wrong setup codes, and whether it was with single sign-on;
 - people: adding, changes, levels, closing, passwords;
+- tokens of programs: making and revoking, and what each program does, by its name;
 - endpoints and language models: changes (the names of the changed settings, not their values), storing and removing a
   credential, test questions;
 - datasets, questions, runs, the demo;
@@ -103,7 +139,7 @@ Entries cannot be changed: the application has no function for it, and the datab
 `AUDIT_RETENTION_DAYS` (365 by default) are removed. Someone who can write to the database file itself can change
 everything in it, so protect the file and its backups. Programs read the log at `GET /api/v1/audit`.
 
-People, passwords and the audit log are not in *Export everything*. To back them up, copy the data volume.
+People, passwords, tokens and the audit log are not in *Export everything*. To back them up, copy the data volume.
 
 ## Behind a reverse proxy
 

@@ -9,11 +9,13 @@ import type {
   Judge,
   Language,
   Person,
+  ProgramToken,
   Question,
   Role,
   Run,
   RunResult,
   ServerSettings,
+  TokenRole,
 } from '../server/src/domain/types.ts';
 
 export type * from '../server/src/domain/types.ts';
@@ -140,6 +142,9 @@ export const api = {
   createPerson: (body: { name: string; email: string; role: Role; password: string }) => request<Person>('POST', '/people', { body }),
   updatePerson: (id: string, body: Pick<Person, 'name' | 'email' | 'role' | 'closed'>, version: number) => request<Person>('PUT', `/people/${q(id)}`, { body, version }),
   resetPassword: (id: string, password: string) => request<void>('PUT', `/people/${q(id)}/password`, { body: { password } }),
+  tokens: () => all<ProgramToken>('/tokens'),
+  createToken: (body: { name: string; role: TokenRole; days: number }) => request<ProgramToken & { token: string }>('POST', '/tokens', { body }),
+  revokeToken: (id: string) => request<void>('DELETE', `/tokens/${q(id)}`),
   audit: (cursor: string | null) => request<Page<AuditEntry>>('GET', `/audit?limit=50${cursor ? `&cursor=${q(cursor)}` : ''}`),
   serverSettings: () => request<ServerSettings>('GET', '/settings'),
 

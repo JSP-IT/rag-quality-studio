@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.ts';
 import { openDatabase } from '../src/db/database.ts';
 import { MIGRATIONS } from '../src/db/migrations.ts';
 import { can, ROLES, type Permission, type Role } from '../src/domain/roles.ts';
-import type { AuditEntry } from '../src/domain/types.ts';
+import type { AuditEntry, TokenRole } from '../src/domain/types.ts';
 import { verifyPassword } from '../src/security/password.ts';
 import { People } from '../src/services/people.ts';
 import { call, fixtureEndpoint, makeApp, QUESTION, signedIn } from './helpers.ts';
@@ -180,6 +180,7 @@ describe('who may do what', () => {
     'PUT /api/v1/me/password': 'signedIn',
     'GET /api/v1/people': 'audit', 'GET /api/v1/people/:id': 'audit', 'GET /api/v1/audit': 'audit', 'GET /api/v1/settings': 'audit',
     'POST /api/v1/people': 'admin', 'PUT /api/v1/people/:id': 'admin', 'PUT /api/v1/people/:id/password': 'admin',
+    'GET /api/v1/tokens': 'audit', 'POST /api/v1/tokens': 'admin', 'DELETE /api/v1/tokens/:id': 'admin',
     'GET /api/v1/datasets': 'read', 'GET /api/v1/datasets/:id': 'read', 'GET /api/v1/datasets/:id/export': 'read', 'GET /api/v1/datasets/:id/questions': 'read', 'GET /api/v1/questions/:id': 'read',
     'POST /api/v1/datasets': 'work', 'POST /api/v1/datasets/import': 'work', 'PUT /api/v1/datasets/:id': 'work', 'DELETE /api/v1/datasets/:id': 'work',
     'POST /api/v1/datasets/:id/questions': 'work', 'POST /api/v1/datasets/:id/questions/import': 'work', 'PUT /api/v1/questions/:id': 'work', 'DELETE /api/v1/questions/:id': 'work',
@@ -211,13 +212,14 @@ describe('who may do what', () => {
     expect((await call(w.app, 'GET', '/api/v1/nothing')).statusCode).toBe(401);
   });
 
-  it.each(ROLES)('gives %s exactly its own rights', async (role: Role) => {
+  it.each([...ROLES.map((role) => [role, 'a person'] as const), ...(['viewer', 'auditor', 'operator'] as const).map((role) => [role, 'a program'] as const)])('gives %s as %s exactly its own rights', async (role: Role, who) => {
     const w = await makeApp();
     // Someone must stay an administrator, and the ids do not exist, so nothing here changes the others.
     signedIn(w.app, w.ctx, 'admin', 'Keeper');
-    const me = signedIn(w.app, w.ctx, role, 'Me');
+    const headers: Record<string, string> =
+      who === 'a person' ? { cookie: signedIn(w.app, w.ctx, role, 'Me').cookie } : { authorization: `Bearer ${w.ctx.tokens.create({ name: 'Me', role: role as TokenRole, days: 1 }).token}` };
     for (const r of real(w).filter((x) => !(x.method === 'DELETE' && x.url === '/api/v1/session'))) {
-      const res = await send(w, r, { cookie: me.cookie });
+      const res = await send(w, r, headers);
       const label = `${role}: ${r.method} ${r.url} ${res.body.slice(0, 200)}`;
       const may = r.access === 'public' || r.access === 'signedIn' || can(role, r.access);
       if (may) expect(['unauthorized', 'not_allowed', 'forbidden'], label).not.toContain(res.statusCode < 400 ? '' : res.json().error);

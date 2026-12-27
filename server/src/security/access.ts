@@ -3,10 +3,11 @@
 import type { FastifyRequest } from 'fastify';
 import type { Config } from '../config.ts';
 import { can, type Permission, type Role } from '../domain/roles.ts';
-import type { SignInMode } from '../domain/types.ts';
+import type { ProgramToken, SignInMode } from '../domain/types.ts';
 import { HttpError } from '../http.ts';
 import type { Actor } from '../services/audit.ts';
 import type { People } from '../services/people.ts';
+import type { ProgramTokens } from '../services/tokens.ts';
 import { bearerToken, sameSecret } from './crypto.ts';
 import { parseCookies, SESSION_COOKIE, type Sessions, type SessionPerson } from './sessions.ts';
 
@@ -14,9 +15,10 @@ import { parseCookies, SESSION_COOKIE, type Sessions, type SessionPerson } from 
 export type Access = 'public' | 'signedIn' | Permission;
 
 export interface Auth {
-  /** A person, the administrator token, or anyone while nobody signs in. */
-  kind: 'person' | 'token' | 'open';
+  /** A person, a program with a token of its own, the administrator token, or anyone while nobody signs in. */
+  kind: 'person' | 'program' | 'token' | 'open';
   person: SessionPerson | null;
+  program: ProgramToken | null;
   role: Role;
   /** Sent as a bearer token by a program, so no cookie is involved. */
   bearer: boolean;
@@ -52,15 +54,24 @@ export function signInMode(config: Config, people: People): SignInMode {
   return config.setupCode || config.oidc ? 'setup' : 'open';
 }
 
-export function authenticate(req: FastifyRequest, config: Config, people: People, sessions: Sessions): Auth | null {
-  const bearer = bearerToken(req.headers.authorization);
-  if (config.adminToken && bearer && sameSecret(bearer, config.adminToken)) return { kind: 'token', person: null, role: 'admin', bearer: true, sessionHash: '', idToken: '' };
+const NOBODY = { person: null, program: null, bearer: false, sessionHash: '', idToken: '' };
+
+export function authenticate(req: FastifyRequest, config: Config, people: People, sessions: Sessions, tokens: ProgramTokens): Auth | null {
+  const header = req.headers.authorization ?? '';
+  // A token that was sent decides alone. A wrong or an old one never gives the rights of a session, or of anyone while nobody
+  // signs in: then a program would go on with more rights than it was given.
+  if (/^Bearer(\s|$)/i.test(header)) {
+    const bearer = bearerToken(header);
+    if (config.adminToken && sameSecret(bearer, config.adminToken)) return { ...NOBODY, kind: 'token', role: 'admin', bearer: true };
+    const program = tokens.use(bearer);
+    return program && { ...NOBODY, kind: 'program', program, role: program.role, bearer: true };
+  }
   const mode = signInMode(config, people);
-  if (mode === 'open') return { kind: 'open', person: null, role: 'admin', bearer: false, sessionHash: '', idToken: '' };
+  if (mode === 'open') return { ...NOBODY, kind: 'open', role: 'admin' };
   const session = sessions.find(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
-  if (session?.person) return { kind: 'person', person: session.person, role: session.person.role, bearer: false, sessionHash: session.hash, idToken: session.idToken };
+  if (session?.person) return { ...NOBODY, kind: 'person', person: session.person, role: session.person.role, sessionHash: session.hash, idToken: session.idToken };
   // A session of the administrator token is only for making the first person.
-  if (session && mode === 'token') return { kind: 'token', person: null, role: 'admin', bearer: false, sessionHash: session.hash, idToken: '' };
+  if (session && mode === 'token') return { ...NOBODY, kind: 'token', role: 'admin', sessionHash: session.hash };
   return null;
 }
 
@@ -73,11 +84,17 @@ export function authorise(access: Access, auth: Auth | null): void {
 /** The sender of the request for the audit log. */
 export function actorOf(req: FastifyRequest): Actor {
   const auth = req.auth;
-  return { kind: auth?.kind ?? 'open', id: auth?.person?.id ?? null, name: auth?.person?.name ?? '', address: req.ip };
+  const who = auth?.person ?? auth?.program;
+  return { kind: auth?.kind ?? 'open', id: who?.id ?? null, name: who?.name ?? '', address: req.ip };
 }
 
-/** An operator deletes only what the same person has made; an administrator deletes everything. */
+/** Whose work it is that the request makes: a person's or a program's. Without either it is nobody's. */
+export function makerOf(req: FastifyRequest): string | null {
+  return req.auth?.person?.id ?? req.auth?.program?.id ?? null;
+}
+
+/** An operator deletes only what the same person or program has made; an administrator deletes everything. */
 export function requireOwnWork(req: FastifyRequest, createdBy: string | null): void {
   if (req.auth && can(req.auth.role, 'admin')) return;
-  if (!createdBy || createdBy !== req.auth?.person?.id) throw new HttpError(403, 'not_own_work');
+  if (!createdBy || createdBy !== makerOf(req)) throw new HttpError(403, 'not_own_work');
 }

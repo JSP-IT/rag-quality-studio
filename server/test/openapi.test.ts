@@ -97,6 +97,10 @@ describe('OpenAPI document', () => {
     expectValid('Person', (await admin.call('GET', `/api/v1/people/${admin.person.id}`)).json());
     expectValid('PersonPage', (await admin.call('GET', '/api/v1/people')).json());
     expectValid('AuditEntryPage', (await admin.call('GET', '/api/v1/audit')).json());
+    const made = (await admin.call('POST', '/api/v1/tokens', { name: 'T', role: 'operator' })).json();
+    expectValid('NewProgramToken', made);
+    expectValid('ProgramTokenPage', (await admin.call('GET', '/api/v1/tokens')).json());
+    expectValid('AppInfo', (await call(app, 'GET', '/api/v1/info', undefined, { authorization: `Bearer ${made.token}` })).json());
     expectValid('ServerSettings', (await admin.call('GET', '/api/v1/settings')).json());
     expectValid('DemoResult', (await admin.call('POST', '/api/v1/demo', { language: 'en' })).json());
   });

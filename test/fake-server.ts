@@ -12,6 +12,7 @@ export function info(change: Partial<AppInfo> = {}, role?: Role): AppInfo {
     authenticated: true,
     signIn: role ? 'password' : 'open',
     person: role ? { id: 'me', name: 'Aino Example', email: 'aino@example.com', role, sso: false, hasPassword: true } : null,
+    program: null,
     permissions: role ? PERMISSIONS[role] : PERMISSIONS.admin,
     sso: null,
     ssoAuto: false,

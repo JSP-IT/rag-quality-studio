@@ -22,11 +22,13 @@ and what you have to do when you deploy it. For reporting a vulnerability see [S
   Before that anyone who can reach the port has full access, and the server logs a warning when it listens beyond localhost.
   **Set `SETUP_CODE` as soon as anyone but you can reach the app.** What each level may do is in
   [people-and-levels.md](people-and-levels.md).
-- Then every API request needs a session from signing in on the web page, or `Authorization: Bearer <ADMIN_TOKEN>` (at
-  least 16 characters, or `ADMIN_TOKEN_FILE`). Every endpoint names the right it needs, the server refuses to start with one
+- Then every API request needs a session from signing in on the web page, or `Authorization: Bearer` with a token
+  of a program or `ADMIN_TOKEN` (at least 16 characters, or `ADMIN_TOKEN_FILE`). Every endpoint names the right it needs, the server refuses to start with one
   that does not, and the level of the person is read from the database on every request.
 - The session is a random token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` with `COOKIE_SECURE=true`). Only its hash
   is stored, and it expires after 12 hours. Signing out, closing the account and a new password end it.
+- **Tokens of programs** have 256 random bits, a level below administrator and an expiry. Only their SHA-256 hash is stored. A bearer
+  token that is not valid is always refused; it never falls back to a session or to an installation where nobody signs in.
 - Passwords have at least 10 characters and are stored as scrypt hashes. Signing in is limited to 10 requests a minute from one
   address, and stops for 15 minutes after 10 wrong attempts for an address or an account. The answer and its time are the same
   whether the account exists or not. Tokens and codes are compared in constant time.
@@ -55,6 +57,9 @@ and what you have to do when you deploy it. For reporting a vulnerability see [S
 - Credentials are not in exports, reports, logs or error messages: request logs redact `Authorization` and `Cookie`
   headers, and error texts from endpoints are passed through a redaction step that removes the stored credential and
   anything that looks like a bearer token, an API key, a password or an `sk-…` key.
+- A key belongs in the stored credential. If the address of an endpoint or a language model still has one after the question mark, only
+  administrators see it: others, reports and programs get the address without it. Of the extra headers of an endpoint they get only
+  the names, with `•••` in place of the values. The body template is shown to everyone who can read, so never put a key there.
 - Losing `SECRET_KEY` makes the stored credentials unreadable (runs then fail with `secret_unavailable`); store them
   again with a new key. Changing the key has the same effect.
 

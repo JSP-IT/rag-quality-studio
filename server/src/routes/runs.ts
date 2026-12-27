@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { attachment, body, pageQuery, reportLanguage, slug, type AppContext } from '../context.ts';
+import { attachment, body, pageOf, pageQuery, reportLanguage, seenBy, slug, type AppContext } from '../context.ts';
+import { runWithoutKeys } from '../domain/address.ts';
 import type { Run } from '../domain/types.ts';
 import { runInput } from '../domain/validation.ts';
 import { compareRuns } from '../eval/compare.ts';
 import { HttpError } from '../http.ts';
-import { actorOf, needs, requireOwnWork } from '../security/access.ts';
+import { actorOf, makerOf, needs, requireOwnWork } from '../security/access.ts';
 import {
   comparisonReportCsv,
   comparisonReportHtml,
@@ -19,20 +21,39 @@ type Params = { id: string };
 /** The HTML reports allow inline styles and nothing else: no scripts, no requests. */
 const REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox";
 
+/** The Idempotency-Key of the request; undefined without the header. */
+function idempotencyKey(req: FastifyRequest): string | undefined {
+  const key = req.headers['idempotency-key'];
+  if (key === undefined) return undefined;
+  if (typeof key !== 'string' || !/^[\x21-\x7E]{1,200}$/.test(key)) {
+    throw new HttpError(400, 'validation', undefined, [{ path: 'Idempotency-Key', message: 'One value of 1 to 200 visible ASCII characters without spaces' }]);
+  }
+  return key;
+}
+
 const finished = (run: Run) => run.status === 'completed' || run.status === 'cancelled' || run.status === 'failed';
 
 export async function registerRunRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   const { store, runner, config, audit } = ctx;
+  const seen = (req: FastifyRequest, run: Run) => seenBy(req, runWithoutKeys)(run);
   const named = (r: Run) => ({ id: r.id, name: r.label || r.endpoint.name });
 
   app.get('/api/v1/runs', needs('read'), async (req) => {
     const { limit, cursor } = pageQuery(req);
     const datasetId = (req.query as Record<string, string | undefined>).datasetId;
-    return store.listRuns(limit, cursor, datasetId || undefined);
+    return pageOf(store.listRuns(limit, cursor, datasetId || undefined), seenBy(req, runWithoutKeys));
   });
 
   app.post('/api/v1/runs', needs('work'), async (req, reply) => {
     const input = body(runInput, req.body);
+    const key = idempotencyKey(req);
+    // The key is known only to its maker: a person, a program, the administrator token, or everyone while nobody signs in.
+    const maker = `${req.auth!.kind}:${makerOf(req) ?? ''}`;
+    const contentHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    if (key) {
+      const earlier = store.runOfKey(maker, key, contentHash);
+      if (earlier) return reply.status(200).header('Location', `/api/v1/runs/${earlier.id}`).send(seen(req, earlier));
+    }
     const dataset = store.getDataset(input.datasetId);
     const endpoint = store.getEndpoint(input.endpointId);
     const issues: { path: string; message: string }[] = [];
@@ -52,16 +73,20 @@ export async function registerRunRoutes(app: FastifyInstance, ctx: AppContext): 
     const run = ctx.record(
       req,
       'run.started',
-      () => store.createRun({ dataset: dataset!, endpoint: endpoint!, judge, input, questions, createdBy: req.auth?.person?.id }),
+      () => {
+        const created = store.createRun({ dataset: dataset!, endpoint: endpoint!, judge, input, questions, createdBy: makerOf(req) });
+        if (key) store.keepKey(maker, key, contentHash, created.id);
+        return created;
+      },
       (r) => ({ ...named(r), details: { dataset: r.datasetName, endpoint: r.endpoint.name, ...(r.judgeName ? { model: r.judgeName } : {}) } }),
     );
     runner.start(run.id);
     reply.status(202);
     reply.header('Location', `/api/v1/runs/${run.id}`);
-    return store.requireRun(run.id);
+    return seen(req, store.requireRun(run.id));
   });
 
-  app.get<{ Params: Params }>('/api/v1/runs/:id', needs('read'), async (req) => store.requireRun(req.params.id));
+  app.get<{ Params: Params }>('/api/v1/runs/:id', needs('read'), async (req) => seen(req, store.requireRun(req.params.id)));
 
   app.delete<{ Params: Params }>('/api/v1/runs/:id', needs('work'), async (req, reply) => {
     const run = store.requireRun(req.params.id);
@@ -76,7 +101,7 @@ export async function registerRunRoutes(app: FastifyInstance, ctx: AppContext): 
     audit.write(actorOf(req), 'run.cancelled', named(run));
     runner.cancel(run.id);
     await runner.wait(run.id);
-    return store.requireRun(run.id);
+    return seen(req, store.requireRun(run.id));
   });
 
   app.get<{ Params: Params }>('/api/v1/runs/:id/results', needs('read'), async (req) => {

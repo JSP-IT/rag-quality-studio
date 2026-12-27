@@ -180,4 +180,28 @@ ALTER TABLE sessions ADD COLUMN sid TEXT NOT NULL DEFAULT '';
 CREATE INDEX sessions_sid ON sessions (sid);
 `,
   },
+  {
+    version: 4,
+    name: 'tokens of programs and repeated requests',
+    sql: `
+CREATE TABLE program_tokens (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('viewer', 'auditor', 'operator')),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  last_used_at TEXT
+);
+
+CREATE TABLE idempotency_keys (
+  maker TEXT NOT NULL,
+  key TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+  PRIMARY KEY (maker, key)
+);
+CREATE INDEX idempotency_keys_run ON idempotency_keys (run_id);
+`,
+  },
 ];

@@ -2,14 +2,16 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Config } from './config.ts';
 import type { Transport } from './adapters/transport.ts';
+import { can } from './domain/roles.ts';
 import type { Language } from './domain/types.ts';
 import { HttpError, languageOf } from './http.ts';
 import { SESSION_COOKIE, SESSION_HOURS, type Sessions } from './security/sessions.ts';
 import type { Audit, Target } from './services/audit.ts';
 import type { People } from './services/people.ts';
+import type { ProgramTokens } from './services/tokens.ts';
 import type { OidcClient } from './security/oidc.ts';
 import type { Runner } from './services/runner.ts';
-import { DEFAULT_LIMIT, MAX_LIMIT, type Store } from './services/store.ts';
+import { DEFAULT_LIMIT, MAX_LIMIT, type Page, type Store } from './services/store.ts';
 
 /** What the routes work with. */
 export interface AppContext {
@@ -19,6 +21,7 @@ export interface AppContext {
   transport: Transport;
   sessions: Sessions;
   people: People;
+  tokens: ProgramTokens;
   audit: Audit;
   /** Single sign-on; null when it is off. */
   oidc: OidcClient | null;
@@ -39,6 +42,13 @@ export function attachSession(reply: FastifyReply, config: Config, token: string
 export function body<T>(schema: z.ZodType<T>, value: unknown): T {
   return schema.parse(value ?? {});
 }
+
+/** What the sender may see: administrators all of it, others what `withoutKeys` leaves. */
+export function seenBy<T>(req: FastifyRequest, withoutKeys: (value: T) => T): (value: T) => T {
+  return req.auth && can(req.auth.role, 'admin') ? (value) => value : withoutKeys;
+}
+
+export const pageOf = <T>(page: Page<T>, map: (value: T) => T): Page<T> => ({ ...page, items: page.items.map(map) });
 
 /** The version in an If-Match header ("3", W/"3" or 3); undefined without the header. */
 export function ifMatch(req: FastifyRequest): number | undefined {

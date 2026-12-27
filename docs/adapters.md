@@ -27,7 +27,7 @@ Every endpoint also has:
 |---|---|---|
 | `url` | | `http://` or `https://`. Placeholders are allowed and are URL-encoded |
 | `method` | `POST` | `POST` sends the body template as JSON; `GET` sends no body (put the question in the URL) |
-| `headers` | none | Extra headers without secrets, at most 20. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Cookie`, `Authorization`, `Proxy-Authorization`, `TE` and `Upgrade` cannot be set here |
+| `headers` | none | Extra headers without secrets, at most 20. Only administrators see the values; others get `•••`, which cannot be saved as a value. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Cookie`, `Authorization`, `Proxy-Authorization`, `TE` and `Upgrade` cannot be set here |
 | `authHeader` | `Authorization` | The header that carries the stored credential |
 | `authPrefix` | `Bearer ` | Text before the credential, for example `Bearer ` or empty for an API key header |
 | `bodyTemplate` | the native contract | A JSON document with placeholders |

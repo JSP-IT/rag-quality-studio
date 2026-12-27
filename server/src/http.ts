@@ -6,7 +6,7 @@ import type { Language } from './domain/types.ts';
 const MESSAGES: Record<string, { en: string; fi: string }> = {
   invalid_json: { en: 'The request body is not valid JSON.', fi: 'Pyynnön runko ei ole kelvollista JSONia.' },
   validation: { en: 'Some fields are missing or invalid.', fi: 'Joitakin kenttiä puuttuu tai ne ovat virheellisiä.' },
-  unauthorized: { en: 'Sign in first.', fi: 'Kirjaudu ensin sisään.' },
+  unauthorized: { en: 'Sign in first, or send a token that is valid.', fi: 'Kirjaudu ensin sisään tai lähetä voimassa oleva tunniste.' },
   not_allowed: { en: 'Your level does not allow this.', fi: 'Käyttäjätasosi ei salli tätä.' },
   not_own_work: {
     en: 'You can delete only what you have made yourself. Ask an administrator.',
@@ -18,7 +18,7 @@ const MESSAGES: Record<string, { en: string; fi: string }> = {
   setup_code: { en: 'The setup code is not right.', fi: 'Käyttöönottokoodi on väärä.' },
   too_many_attempts: { en: 'Too many attempts. Try again in 15 minutes.', fi: 'Liian monta yritystä. Yritä uudelleen 15 minuutin kuluttua.' },
   already_set_up: { en: 'The first administrator has already been made. Sign in.', fi: 'Ensimmäinen ylläpitäjä on jo luotu. Kirjaudu sisään.' },
-  setup_required: { en: 'Make the first administrator before adding other people.', fi: 'Luo ensimmäinen ylläpitäjä ennen kuin lisäät muita henkilöitä.' },
+  setup_required: { en: 'Make the first administrator before this.', fi: 'Luo ensin ensimmäinen ylläpitäjä.' },
   token_for_programs: {
     en: 'People sign in with their email address. The administrator token now works only for programs.',
     fi: 'Ihmiset kirjautuvat sähköpostiosoitteellaan. Ylläpitäjän tunniste kelpaa enää ohjelmille.',
@@ -33,6 +33,10 @@ const MESSAGES: Record<string, { en: string; fi: string }> = {
   forbidden: { en: 'The request is missing the X-Requested-With header.', fi: 'Pyynnöstä puuttuu X-Requested-With-otsake.' },
   forbidden_host: { en: 'This host name is not allowed. Set ALLOWED_HOSTS or PUBLIC_URL.', fi: 'Tätä palvelinnimeä ei sallita. Aseta ALLOWED_HOSTS tai PUBLIC_URL.' },
   not_found: { en: 'Not found.', fi: 'Ei löytynyt.' },
+  idempotency_key_reused: {
+    en: 'This Idempotency-Key has already started a run with other content.',
+    fi: 'Tällä Idempotency-Key-arvolla on jo käynnistetty ajo, jonka tiedot ovat erilaiset.',
+  },
   conflict: { en: 'The request conflicts with the current state.', fi: 'Pyyntö on ristiriidassa nykyisen tilan kanssa.' },
   duplicate_ref: { en: 'Another question of this dataset already has this reference.', fi: 'Aineiston toisella kysymyksellä on jo tämä tunniste.' },
   version_mismatch: { en: 'Someone else changed this in the meantime. Reload and try again.', fi: 'Joku muu muutti tätä välillä. Lataa uudelleen ja yritä uudestaan.' },

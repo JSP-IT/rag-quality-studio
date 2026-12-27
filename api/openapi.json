@@ -536,6 +536,149 @@
         }
       }
     },
+    "/tokens": {
+      "get": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "listTokens",
+        "summary": "List the tokens of programs",
+        "description": "Newest first, also those that have expired. The tokens themselves are not kept. Level: auditor or administrator.",
+        "x-access": "audit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramTokenPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "createToken",
+        "summary": "Make a token for a program",
+        "description": "The answer has the token, and it is not told again. While nobody signs in, no tokens are made (409 setup_required). Level: administrator.",
+        "x-access": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgramTokenInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "A nightly job",
+                  "value": {
+                    "name": "Nightly job",
+                    "role": "operator",
+                    "days": 90
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewProgramToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/tokens/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "deleteToken",
+        "summary": "Revoke a token of a program",
+        "description": "It works no more from the next request on. Level: administrator.",
+        "x-access": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/audit": {
       "get": {
         "tags": [
@@ -2400,9 +2543,12 @@
         ],
         "operationId": "createRun",
         "summary": "Start a run",
-        "description": "Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised). Level: operator or administrator.",
+        "description": "Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised). With an Idempotency-Key that the same person or program has used for the same content, the answer is 200 and the run that it started; with other content it is 409 idempotency_key_reused. The key is kept as long as the run. Level: operator or administrator.",
         "x-access": "work",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
           {
             "$ref": "#/components/parameters/AcceptLanguage"
           },
@@ -2438,6 +2584,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "The run that the same Idempotency-Key started earlier, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
           "202": {
             "description": "The queued run.",
             "content": {
@@ -3122,6 +3278,48 @@
               }
             ]
           },
+          "program": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "The program whose token the request has. A token that is wrong, expired or revoked gives authenticated: false.",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Stable UUID.",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Level; never administrator.",
+                    "enum": [
+                      "viewer",
+                      "auditor",
+                      "operator"
+                    ]
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "description": "When the token stops working.",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "role",
+                  "expiresAt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "permissions": {
             "type": "array",
             "items": {
@@ -3198,6 +3396,7 @@
           "authenticated",
           "signIn",
           "person",
+          "program",
           "permissions",
           "sso",
           "ssoAuto",
@@ -3420,6 +3619,162 @@
           "updatedAt"
         ]
       },
+      "ProgramToken": {
+        "type": "object",
+        "description": "A token of a program. The token itself is told only once, when it is made.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the token is for."
+          },
+          "role": {
+            "type": "string",
+            "description": "Level; never administrator.",
+            "enum": [
+              "viewer",
+              "auditor",
+              "operator"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was made.",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When it stops working.",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether it has stopped working because of its age."
+          },
+          "lastUsedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The last use, to the nearest minute; null before the first.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "createdAt",
+          "expiresAt",
+          "expired",
+          "lastUsedAt"
+        ]
+      },
+      "NewProgramToken": {
+        "type": "object",
+        "description": "A token that was just made.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the token is for."
+          },
+          "role": {
+            "type": "string",
+            "description": "Level; never administrator.",
+            "enum": [
+              "viewer",
+              "auditor",
+              "operator"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was made.",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When it stops working.",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether it has stopped working because of its age."
+          },
+          "lastUsedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The last use, to the nearest minute; null before the first.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "The token, to be sent as Authorization: Bearer. It is not told again.",
+            "pattern": "^rqs_[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "createdAt",
+          "expiresAt",
+          "expired",
+          "lastUsedAt",
+          "token"
+        ]
+      },
+      "ProgramTokenInput": {
+        "type": "object",
+        "description": "A new token of a program.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the token is for.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "role": {
+            "type": "string",
+            "description": "Level; never administrator.",
+            "enum": [
+              "viewer",
+              "auditor",
+              "operator"
+            ]
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 90,
+            "description": "How many days it works."
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ]
+      },
       "SignOutResult": {
         "type": "object",
         "description": "Signing out of single sign-on.",
@@ -3485,9 +3840,10 @@
           },
           "actorKind": {
             "type": "string",
-            "description": "Who: a person, the administrator token, anyone while nobody signs in, or a command on the server.",
+            "description": "Who: a person, a program with a token of its own, the administrator token (token), anyone while nobody signs in, or a command on the server.",
             "enum": [
               "person",
+              "program",
               "token",
               "open",
               "command"
@@ -3764,7 +4120,7 @@
             "oneOf": [
               {
                 "type": "string",
-                "description": "The person who made it; null when it was made without signing in or with the administrator token."
+                "description": "The id of the person or of the program token that made it; null when it was made without signing in or with the administrator token."
               },
               {
                 "type": "null"
@@ -4018,7 +4374,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "URL; placeholders {{question}}, {{questionId}}, {{questionRef}}, {{topK}} and {{language}} are URL-encoded."
+            "description": "URL; placeholders {{question}}, {{questionId}}, {{questionRef}}, {{topK}} and {{language}} are URL-encoded. Only administrators see the query string and the user part, because they may hold a key."
           },
           "method": {
             "type": "string",
@@ -4030,7 +4386,7 @@
           },
           "headers": {
             "type": "object",
-            "description": "Extra headers without credentials.",
+            "description": "Extra headers without credentials. Only administrators see the values; others get \"•••\", which is refused as a value.",
             "additionalProperties": {
               "type": "string"
             }
@@ -4394,7 +4750,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Full URL of an OpenAI-compatible chat completions endpoint."
+            "description": "Full URL of an OpenAI-compatible chat completions endpoint. Only administrators see its query string and user part."
           },
           "model": {
             "type": "string",
@@ -4890,7 +5246,7 @@
             "oneOf": [
               {
                 "type": "string",
-                "description": "The person who made it; null when it was made without signing in or with the administrator token."
+                "description": "The id of the person or of the program token that made it; null when it was made without signing in or with the administrator token."
               },
               {
                 "type": "null"
@@ -5631,6 +5987,34 @@
           "nextCursor"
         ]
       },
+      "ProgramTokenPage": {
+        "type": "object",
+        "description": "A page of programtokens.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgramToken"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
       "AuditEntryPage": {
         "type": "object",
         "description": "A page of entries of the audit log.",
@@ -5932,6 +6316,17 @@
           ]
         }
       },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "description": "A value of the caller for this run, so that the request can be sent again without starting a second run.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[!-~]+$"
+        }
+      },
       "XRequestedWith": {
         "name": "X-Requested-With",
         "in": "header",
@@ -5964,7 +6359,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The administrator token (ADMIN_TOKEN), when set: every right of an administrator."
+        "description": "A token of a program (rqs_…) with the rights of its level, or the administrator token (ADMIN_TOKEN), when set, with every right. A token that is wrong, expired or revoked is refused with 401, also where nobody has to sign in."
       },
       "session": {
         "type": "apiKey",

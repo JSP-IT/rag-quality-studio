@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
-import type { AuditEntry, Role } from '../src/api';
+import { request, type AuditEntry, type Role } from '../src/api';
 import { translator } from '../src/i18n';
 import { en } from '../src/i18n/en';
 import { detailText } from '../src/pages/AuditLog';
@@ -129,6 +129,52 @@ describe('single sign-on', () => {
   });
 });
 
+describe('tokens of programs', () => {
+  const token = { id: 't1', name: 'Nightly check', role: 'operator', createdAt: '2026-12-27T10:00:00Z', expiresAt: '2027-03-27T10:00:00Z', expired: false, lastUsedAt: null };
+  beforeEach(() => void (window.location.hash = '#/people'));
+
+  it('are made by an administrator, shown once, and revoked after a question', async () => {
+    const items: object[] = [{ ...token, id: 't0', name: 'Old check', expired: true }];
+    const sent = fakeServer({
+      'GET /info': info({}, 'admin'),
+      'GET /tokens': () => ({ items, nextCursor: null }),
+      'POST /tokens': () => (items.unshift(token), { ...token, token: 'rqs_shown-once' }),
+      'DELETE /tokens/t0': () => (items.pop(), new Response(null, { status: 204 })),
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a token' }));
+    expect([...(screen.getByLabelText('Level of the token') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['viewer', 'auditor', 'operator']);
+    type('Purpose', 'Nightly check');
+    type('Level of the token', 'operator');
+    fireEvent.click(screen.getByRole('button', { name: 'Make a token' }));
+    expect(await screen.findByLabelText('Token “Nightly check”')).toHaveValue('rqs_shown-once');
+    expect(sent.find((s) => s.method === 'POST')!.body).toEqual({ name: 'Nightly check', role: 'operator', days: 90 });
+    fireEvent.click(screen.getByRole('button', { name: 'I have copied it' }));
+    expect(screen.queryByDisplayValue('rqs_shown-once')).toBeNull();
+
+    expect(within(screen.getByRole('row', { name: /Old check/ })).getByText('Expired')).toBeVisible();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const revoke = screen.getByRole('button', { name: 'Revoke the token “Old check”' });
+    fireEvent.click(revoke);
+    expect(sent.some((s) => s.method === 'DELETE')).toBe(false);
+    fireEvent.click(revoke);
+    await waitFor(() => expect(screen.queryByText('Old check')).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('are only read by an auditor, and are not there while nobody signs in', async () => {
+    fakeServer({ 'GET /info': info({}, 'auditor'), 'GET /tokens': { items: [token], nextCursor: null } });
+    const page = render(<App />);
+    expect(await screen.findByRole('row', { name: /Nightly check.*Operator.*Not used yet/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Revoke|Make a token/ })).toBeNull();
+    page.unmount();
+    fakeServer({ 'GET /info': info() });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Levels' })).toBeVisible();
+    expect(screen.queryByText('Tokens of programs')).toBeNull();
+  });
+});
+
 describe('what each level sees', () => {
   const menu = async (role: Role) => {
     fakeServer({ 'GET /info': info({}, role), 'GET /datasets': { items: [dataset], nextCursor: null }, 'GET /datasets/d1': dataset });
@@ -166,6 +212,36 @@ describe('what each level sees', () => {
     expect(await screen.findByRole('button', { name: 'Add question' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Delete the dataset' })).toBeNull();
     expect(document.querySelector('.danger-zone')).toBeNull();
+  });
+});
+
+describe('an endpoint', () => {
+  it('is loaded again when the level changes, so that what was hidden is not saved', async () => {
+    let role: Role = 'operator';
+    const mapping = { retrievedPath: '$.retrieved', retrievedIdField: 'id', retrievedRankField: '', retrievedScoreField: '', answerPath: '', citedIdsPath: '', abstainedPath: '' };
+    const endpoint = () => {
+      const [url, tenant] = role === 'admin' ? ['https://rag.example.com/?key=1', 'north'] : ['https://rag.example.com/', '•••'];
+      const settings = { topK: 10, timeoutMs: 30000, maxResponseBytes: 2097152, abstention: { useFlag: true, emptyCitations: false, phrases: [] }, fixture: null };
+      const rest = { url, method: 'GET', headers: { 'X-Tenant': tenant }, authHeader: '', authPrefix: '', bodyTemplate: '', mapping };
+      return { id: 'e1', name: 'REST', description: '', adapter: 'rest', settings: { ...settings, rest }, hasSecret: false, demo: false, version: 1, createdAt: '', updatedAt: '' };
+    };
+    const sent = fakeServer({
+      'GET /info': () => info({}, role),
+      'GET /endpoints/e1': endpoint,
+      'PUT /endpoints/e1': endpoint,
+      'GET /refused': () => new Response(JSON.stringify({ error: 'not_allowed', message: '' }), { status: 403 }),
+    });
+    window.location.hash = '#/endpoints/e1';
+    render(<App />);
+    expect(await screen.findByLabelText('Extra headers')).toHaveValue('X-Tenant: •••');
+    expect(screen.getByLabelText('Extra headers')).toBeDisabled();
+    expect(screen.getByText(/^The values are shown only to administrators/)).toBeVisible();
+
+    role = 'admin';
+    await request('GET', '/refused').catch(() => undefined);
+    await waitFor(() => expect(screen.getByLabelText('Extra headers')).toHaveValue('X-Tenant: north'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ settings: { rest: { url: 'https://rag.example.com/?key=1', headers: { 'X-Tenant': 'north' } } } }));
   });
 });
 

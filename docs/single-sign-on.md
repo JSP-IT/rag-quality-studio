@@ -1,7 +1,9 @@
 # Single sign-on
 
 People can sign in with the accounts of an OpenID Connect provider, such as Keycloak. It is off by default: without
-`OIDC_ISSUER` the studio has its own [people and passwords](people-and-levels.md). Programs use `ADMIN_TOKEN` in both cases.
+`OIDC_ISSUER` the studio has its own [people and passwords](people-and-levels.md). Programs do not
+sign in with the provider: they use [tokens of their own](people-and-levels.md#tokens-of-programs) in both cases, or `ADMIN_TOKEN`
+if they must have the rights of an administrator.
 
 Tested with Keycloak 26. Another provider works if it puts the levels into the same claim of the ID token.
 
