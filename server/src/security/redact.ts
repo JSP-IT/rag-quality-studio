@@ -10,6 +10,8 @@ const PATTERNS: RegExp[] = [
   /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|client[_-]?secret)\b(["']?\s*[:=]\s*["']?)[^\s"'&,;}]{4,}/gi,
   // Common provider key shapes (sk-..., long hex or base64url strings).
   /\bsk-[A-Za-z0-9_-]{8,}/g,
+  // The tokens of programs that this application makes.
+  /\brqs_[A-Za-z0-9_-]{8,}/g,
 ];
 
 /** Replaces the given secret values and credential-like substrings with [redacted]. */
@@ -20,7 +22,7 @@ export function redact(text: string, secrets: readonly (string | null | undefine
   }
   out = out.replace(PATTERNS[0]!, (_m, scheme: string) => `${scheme} ${MASK}`);
   out = out.replace(PATTERNS[1]!, (_m, name: string, sep: string) => `${name}${sep}${MASK}`);
-  out = out.replace(PATTERNS[2]!, MASK);
+  out = out.replace(PATTERNS[2]!, MASK).replace(PATTERNS[3]!, MASK);
   return out;
 }
 

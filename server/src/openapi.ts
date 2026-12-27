@@ -67,7 +67,18 @@ const role = str('Level: viewer reads, auditor also sees people and the audit lo
 const personName = str('Name.', { minLength: 1, maxLength: 200 });
 const email = str('Email address; upper and lower case are the same.', { format: 'email', maxLength: 254 });
 const password = str('At least 10 characters.', { minLength: 10, maxLength: 200 });
-const createdBy = nullable(str('The person who made it; null when it was made without signing in or with the administrator token.'));
+const tokenRole = str('Level; never administrator.', { enum: ['viewer', 'auditor', 'operator'] });
+const tokenFields = {
+  id: str('Stable UUID.', { format: 'uuid' }),
+  name: str('What the token is for.'),
+  role: tokenRole,
+  createdAt: str('When it was made.', { format: 'date-time' }),
+  expiresAt: str('When it stops working.', { format: 'date-time' }),
+  expired: bool('Whether it has stopped working because of its age.'),
+  lastUsedAt: nullable(str('The last use, to the nearest minute; null before the first.', { format: 'date-time' })),
+};
+const tokenRequired = Object.keys(tokenFields);
+const createdBy = nullable(str('The id of the person or of the program token that made it; null when it was made without signing in or with the administrator token.'));
 
 const schemas: Record<string, Json> = {
   Error: obj(
@@ -105,6 +116,13 @@ const schemas: Record<string, Json> = {
           'The person who is signed in.',
         ),
       ),
+      program: nullable(
+        obj(
+          { id: str('Stable UUID.', { format: 'uuid' }), name: str('Name.'), role: tokenRole, expiresAt: str('When the token stops working.', { format: 'date-time' }) },
+          ['id', 'name', 'role', 'expiresAt'],
+          'The program whose token the request has. A token that is wrong, expired or revoked gives authenticated: false.',
+        ),
+      ),
       permissions: arr({ type: 'string', enum: ['read', 'work', 'audit', 'admin'] }, 'What the caller may do.'),
       sso: nullable(obj({ providerName: nullable({ type: 'string' }) }, ['providerName'], 'Single sign-on, when it is on, with the name of the provider if one is set.')),
       ssoAuto: bool('For the web interface: go to /auth/oidc/login without asking. True at most once a minute for one browser.'),
@@ -114,7 +132,7 @@ const schemas: Record<string, Json> = {
       secretsAvailable: bool('Whether credentials can be stored (SECRET_KEY is set).'),
       allowPrivateNetworks: bool('Whether endpoints on private networks and loopback are allowed.'),
     },
-    ['app', 'version', 'installationId', 'authRequired', 'authenticated', 'signIn', 'person', 'permissions', 'sso', 'ssoAuto', 'signedOut', 'judgeEnabled', 'secretsAvailable', 'allowPrivateNetworks'],
+    ['app', 'version', 'installationId', 'authRequired', 'authenticated', 'signIn', 'person', 'program', 'permissions', 'sso', 'ssoAuto', 'signedOut', 'judgeEnabled', 'secretsAvailable', 'allowPrivateNetworks'],
     'What the web interface needs to know about this installation.',
   ),
   SessionInput: {
@@ -146,6 +164,21 @@ const schemas: Record<string, Json> = {
     ['id', 'email', 'name', 'role', 'closed', 'sso', 'version', 'createdAt', 'updatedAt'],
     'A person who can sign in.',
   ),
+  ProgramToken: obj(tokenFields, tokenRequired, 'A token of a program. The token itself is told only once, when it is made.'),
+  NewProgramToken: obj(
+    { ...tokenFields, token: str('The token, to be sent as Authorization: Bearer. It is not told again.', { pattern: '^rqs_[A-Za-z0-9_-]{43}$' }) },
+    [...tokenRequired, 'token'],
+    'A token that was just made.',
+  ),
+  ProgramTokenInput: obj(
+    {
+      name: str('What the token is for.', { minLength: 1, maxLength: 200 }),
+      role: tokenRole,
+      days: { type: 'integer', minimum: 1, maximum: 365, default: 90, description: 'How many days it works.' },
+    },
+    ['name', 'role'],
+    'A new token of a program.',
+  ),
   SignOutResult: obj({ signOutUrl: str('Where the browser goes to sign out of single sign-on too.', { format: 'uri' }) }, ['signOutUrl'], 'Signing out of single sign-on.'),
   PasswordInput: obj({ password }, ['password'], 'A new password.'),
   OwnPasswordInput: obj({ current: str('The password that is in use now.', { maxLength: 200 }), password }, ['current', 'password'], 'A new password for oneself.'),
@@ -153,7 +186,7 @@ const schemas: Record<string, Json> = {
     {
       id: int('Number of the entry; a later entry has a bigger one.'),
       at: str('When.', { format: 'date-time' }),
-      actorKind: str('Who: a person, the administrator token, anyone while nobody signs in, or a command on the server.', { enum: ['person', 'token', 'open', 'command'] }),
+      actorKind: str('Who: a person, a program with a token of its own, the administrator token (token), anyone while nobody signs in, or a command on the server.', { enum: ['person', 'program', 'token', 'open', 'command'] }),
       actorId: nullable({ type: 'string' }),
       actorName: str('Name of the person at that time.'),
       address: str('Network address of the request.'),
@@ -277,7 +310,7 @@ const schemas: Record<string, Json> = {
   ),
   RestSettings: obj(
     {
-      url: str('URL; placeholders {{question}}, {{questionId}}, {{questionRef}}, {{topK}} and {{language}} are URL-encoded.'),
+      url: str('URL; placeholders {{question}}, {{questionId}}, {{questionRef}}, {{topK}} and {{language}} are URL-encoded. Only administrators see the query string and the user part, because they may hold a key.'),
       method: str('Method.', { enum: ['POST', 'GET'] }),
       headers: { type: 'object', description: 'Extra headers without credentials.', additionalProperties: { type: 'string' } },
       authHeader: str('Header for the stored credential.'),
@@ -372,7 +405,7 @@ const schemas: Record<string, Json> = {
   JudgeInput: obj(
     {
       name: str('Name.', { minLength: 1, maxLength: 200 }),
-      url: str('Full URL of an OpenAI-compatible chat completions endpoint.'),
+      url: str('Full URL of an OpenAI-compatible chat completions endpoint. Only administrators see its query string and user part.'),
       model: str('Model name.'),
       timeoutMs: int('Time limit.', { minimum: 1000 }),
     },
@@ -559,7 +592,7 @@ const schemas: Record<string, Json> = {
 };
 
 const PLURALS: Record<string, string> = { RunResult: 'results', Person: 'people', AuditEntry: 'entries of the audit log' };
-for (const name of ['Dataset', 'Question', 'Endpoint', 'Judge', 'Run', 'RunResult', 'Person', 'AuditEntry']) {
+for (const name of ['Dataset', 'Question', 'Endpoint', 'Judge', 'Run', 'RunResult', 'Person', 'ProgramToken', 'AuditEntry']) {
   schemas[`${name}Page`] = obj(
     { items: arr(ref(name), 'The page.'), nextCursor: nullable(str('Pass as cursor for the next page; null on the last page.')) },
     ['items', 'nextCursor'],
@@ -591,6 +624,12 @@ const parameters: Record<string, Json> = {
   AcceptLanguage: { name: 'Accept-Language', in: 'header', description: 'fi or en: the language of error messages.', schema: { type: 'string' } },
   Lang: { name: 'lang', in: 'query', description: 'Language of a report or file (default from Accept-Language).', schema: { type: 'string', enum: ['en', 'fi'] } },
   Format: { name: 'format', in: 'query', description: 'File format (default json).', schema: { type: 'string', enum: ['json', 'csv', 'html'] } },
+  IdempotencyKey: {
+    name: 'Idempotency-Key',
+    in: 'header',
+    description: 'A value of the caller for this run, so that the request can be sent again without starting a second run.',
+    schema: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[!-~]+$' },
+  },
   XRequestedWith: {
     name: 'X-Requested-With',
     in: 'header',
@@ -779,6 +818,41 @@ export function openApiDocument(version: string): Json {
         status: '204',
         responseDescription: 'Changed.',
         errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound'],
+      }),
+    },
+    '/tokens': {
+      get: op({
+        id: 'listTokens',
+        tag: 'people',
+        summary: 'List the tokens of programs',
+        description: 'Newest first, also those that have expired. The tokens themselves are not kept.',
+        access: 'audit',
+        params: ['Limit', 'Cursor'],
+        response: ref('ProgramTokenPage'),
+      }),
+      post: op({
+        id: 'createToken',
+        tag: 'people',
+        summary: 'Make a token for a program',
+        description: 'The answer has the token, and it is not told again. While nobody signs in, no tokens are made (409 setup_required).',
+        body: ref('ProgramTokenInput'),
+        bodyExample: { summary: 'A nightly job', value: { name: 'Nightly job', role: 'operator', days: 90 } },
+        status: '201',
+        response: ref('NewProgramToken'),
+        responseDescription: 'Made.',
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict'],
+      }),
+    },
+    '/tokens/{id}': {
+      parameters: [p('Id')],
+      delete: op({
+        id: 'deleteToken',
+        tag: 'people',
+        summary: 'Revoke a token of a program',
+        description: 'It works no more from the next request on.',
+        status: '204',
+        responseDescription: 'Revoked.',
+        errors: ['Unauthorized', 'Forbidden', 'NotFound'],
       }),
     },
     '/audit': {
@@ -1108,12 +1182,14 @@ export function openApiDocument(version: string): Json {
         tag: 'runs',
         summary: 'Start a run',
         description:
-          'Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised).',
+          'Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised). With an Idempotency-Key that the same person or program has used for the same content, the answer is 200 and the run that it started; with other content it is 409 idempotency_key_reused. The key is kept as long as the run.',
+        params: ['IdempotencyKey'],
         body: ref('RunInput'),
         bodyExample: { summary: 'A run', value: { datasetId: EXAMPLE_DATASET.id, endpointId: '5d0c9a1e-2b3f-4c6d-8e7f-9a0b1c2d3e4f', label: 'Candidate: reranker v2', kValues: [1, 3, 5, 10] } },
         status: '202',
         response: ref('Run'),
         responseDescription: 'The queued run.',
+        also: { '200': { description: 'The run that the same Idempotency-Key started earlier, as it is now.', content: content(ref('Run')) } },
         errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict'],
       }),
     },
@@ -1260,7 +1336,7 @@ export function openApiDocument(version: string): Json {
         Candidate: { name: 'candidate', in: 'query', required: true, description: 'The candidate run id.', schema: { type: 'string' } },
       },
       securitySchemes: {
-        bearer: { type: 'http', scheme: 'bearer', description: 'The administrator token (ADMIN_TOKEN), when set: every right of an administrator.' },
+        bearer: { type: 'http', scheme: 'bearer', description: 'A token of a program (rqs_…) with the rights of its level, or the administrator token (ADMIN_TOKEN), when set, with every right. A token that is wrong, expired or revoked is refused with 401, also where nobody has to sign in.' },
         session: { type: 'apiKey', in: 'cookie', name: 'rqs_session', description: 'The session of the web interface.' },
       },
     },

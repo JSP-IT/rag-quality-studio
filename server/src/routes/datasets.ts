@@ -4,7 +4,7 @@ import { attachment, body, ifMatch, pageQuery, reportLanguage, slug, withEtag, t
 import type { AuditEntry, Dataset, Question } from '../domain/types.ts';
 import { datasetInput, questionInput } from '../domain/validation.ts';
 import { HttpError } from '../http.ts';
-import { actorOf, needs, requireOwnWork } from '../security/access.ts';
+import { actorOf, makerOf, needs, requireOwnWork } from '../security/access.ts';
 import { can } from '../domain/roles.ts';
 import { datasetDocument, importDatasetDocument, questionsCsv, questionsFromCsv } from '../services/transfer.ts';
 
@@ -29,7 +29,7 @@ export async function registerDatasetRoutes(app: FastifyInstance, ctx: AppContex
     const dataset = ctx.record(
       req,
       'dataset.created',
-      () => store.createDataset(input, { createdBy: req.auth?.person?.id }),
+      () => store.createDataset(input, { createdBy: makerOf(req) }),
       (d) => ({ ...named(d), details: modelEvaluation(false, d.judgeAuthorised) }),
     );
     reply.status(201);
@@ -37,7 +37,7 @@ export async function registerDatasetRoutes(app: FastifyInstance, ctx: AppContex
   });
 
   app.post('/api/v1/datasets/import', needs('work', BIG_BODY), async (req, reply) => {
-    const dataset = ctx.record(req, 'dataset.imported', () => importDatasetDocument(store, req.body, req.auth?.person?.id), (d) => ({ ...named(d), details: { questions: d.questionCount } }));
+    const dataset = ctx.record(req, 'dataset.imported', () => importDatasetDocument(store, req.body, makerOf(req)), (d) => ({ ...named(d), details: { questions: d.questionCount } }));
     reply.status(201);
     return withEtag(reply, dataset);
   });

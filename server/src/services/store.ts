@@ -510,6 +510,19 @@ export class Store {
     return r ? str(r.judge_model) : null;
   }
 
+  /** The run that the same maker has already started with this key, or null. Another content with the same key is refused. */
+  runOfKey(maker: string, key: string, contentHash: string): Run | null {
+    const r = this.db.prepare('SELECT content_hash, run_id FROM idempotency_keys WHERE maker = ? AND key = ?').get(maker, key) as Row | undefined;
+    if (!r) return null;
+    if (r.content_hash !== contentHash) throw new HttpError(409, 'idempotency_key_reused');
+    return this.requireRun(String(r.run_id));
+  }
+
+  /** The key is kept as long as the run is. */
+  keepKey(maker: string, key: string, contentHash: string, runId: string): void {
+    this.db.prepare('INSERT INTO idempotency_keys (maker, key, content_hash, run_id) VALUES (?, ?, ?, ?)').run(maker, key, contentHash, runId);
+  }
+
   /** Creates a queued run with one pending result per question: a snapshot of the dataset as it is now. */
   createRun(args: {
     dataset: Dataset;

@@ -18,6 +18,7 @@ import { registerDatasetRoutes } from './routes/datasets.ts';
 import { registerEndpointRoutes } from './routes/endpoints.ts';
 import { registerMetaRoutes } from './routes/meta.ts';
 import { registerPeopleRoutes } from './routes/people.ts';
+import { registerTokenRoutes } from './routes/tokens.ts';
 import { registerRunRoutes } from './routes/runs.ts';
 import { registerBackchannelLogout, registerSsoRoutes } from './routes/sso.ts';
 import { actorOf, authenticate, authorise, needs, signInMode, type Access } from './security/access.ts';
@@ -26,6 +27,7 @@ import { OidcClient } from './security/oidc.ts';
 import { Sessions } from './security/sessions.ts';
 import { Audit } from './services/audit.ts';
 import { People } from './services/people.ts';
+import { ProgramTokens } from './services/tokens.ts';
 import { Runner } from './services/runner.ts';
 import { Store } from './services/store.ts';
 
@@ -117,6 +119,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   });
   const sessions = new Sessions(deps.db, deps.now);
   const people = new People(deps.db, deps.now);
+  const tokens = new ProgramTokens(deps.db, deps.now);
   const audit = new Audit(deps.db, deps.now);
   const oidc = config.oidc ? new OidcClient(config.oidc, deps.now) : null;
   const ctx: AppContext = {
@@ -126,6 +129,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     transport,
     sessions,
     people,
+    tokens,
     audit,
     oidc,
     setupCode: config.localLogin ? (config.setupCode ?? (config.adminToken ? null : randomBytes(9).toString('base64url'))) : null,
@@ -203,7 +207,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   app.addHook('preParsing', async (req) => {
     const access = req.routeOptions.config.access;
     if (!access) return;
-    req.auth = authenticate(req, config, people, sessions);
+    req.auth = authenticate(req, config, people, sessions, tokens);
     if (!req.auth && access !== 'public') throw new HttpError(401, 'unauthorized');
     // Browsers cannot send this header cross-site without CORS (which is not enabled), so a page elsewhere cannot make
     // changes through a signed-in browser or a browser on the same machine. Programs with the bearer token need none.
@@ -214,6 +218,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
 
   await registerMetaRoutes(app, ctx);
   await registerPeopleRoutes(app, ctx);
+  await registerTokenRoutes(app, ctx);
   await registerDatasetRoutes(app, ctx);
   await registerEndpointRoutes(app, ctx);
   await registerRunRoutes(app, ctx);

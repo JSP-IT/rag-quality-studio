@@ -3,6 +3,7 @@
 // comes from a dataset or an endpoint is untrusted text: the HTML report escapes all of it, carries a
 // Content-Security-Policy that allows no scripts, and links nothing.
 import { APP_ID } from '../config.ts';
+import { runWithoutKeys } from '../domain/address.ts';
 import type { Comparison, Language, MetricDelta, Run, RunResult, RunSummary } from '../domain/types.ts';
 import { toCsv } from '../services/csv.ts';
 import { abstentionRules, kindLabel, metricLabel, outcomeLabel, reasonLabel, reportText, type ReportTextKey } from './labels.ts';
@@ -29,7 +30,8 @@ export function runReportJson(run: Run, results: RunResult[], appVersion: string
       status: run.status,
       datasetId: run.datasetId,
       datasetName: run.datasetName,
-      endpoint: run.endpoint,
+      // A report goes to others, so an address never has the parts that may hold a key.
+      endpoint: runWithoutKeys(run).endpoint,
       kValues: run.kValues,
       createdAt: run.createdAt,
       startedAt: run.startedAt,

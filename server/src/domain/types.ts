@@ -32,7 +32,7 @@ export interface Dataset {
   judgeAuthorised: boolean;
   judgeAuthorisedAt: string | null;
   demo: boolean;
-  /** The person who made it; null when it was made without signing in, with the administrator token or before 0.2.0. */
+  /** The person or the program that made it; null when it was made without signing in, with the administrator token or before 0.2.0. */
   createdBy: string | null;
   questionCount: number;
   version: number;
@@ -326,7 +326,7 @@ export interface Run {
   summary: RunSummary | null;
   error: string | null;
   demo: boolean;
-  /** The person who started it; null as in Dataset. */
+  /** The person or the program that started it; null as in Dataset. */
   createdBy: string | null;
   createdAt: string;
   startedAt: string | null;
@@ -406,8 +406,23 @@ export interface Person {
   updatedAt: string;
 }
 
-/** Who did something: a person, the administrator token, anyone while nobody signs in, or a command on the server. */
-export type ActorKind = 'person' | 'token' | 'open' | 'command';
+/** The levels that a token of a program can have. */
+export type TokenRole = Exclude<Role, 'admin'>;
+
+/** A token of a program. The token itself is told only once, when it is made. */
+export interface ProgramToken {
+  id: string;
+  name: string;
+  role: TokenRole;
+  createdAt: string;
+  expiresAt: string;
+  expired: boolean;
+  /** To the nearest minute; null before the first use. */
+  lastUsedAt: string | null;
+}
+
+/** Who did something: a person, a program with a token of its own, the administrator token, anyone while nobody signs in, or a command on the server. */
+export type ActorKind = 'person' | 'program' | 'token' | 'open' | 'command';
 
 export interface AuditEntry {
   id: number;
@@ -452,6 +467,8 @@ export interface AppInfo {
   signIn: SignInMode;
   /** The signed-in person; null without signing in and with the administrator token. */
   person: { id: string; name: string; email: string; role: Role; sso: boolean; hasPassword: boolean } | null;
+  /** The program, when the request has its token. */
+  program: { id: string; name: string; role: TokenRole; expiresAt: string } | null;
   /** What the caller may do; the page hides the rest. */
   permissions: readonly Permission[];
   /** Single sign-on, when it is on; the name of the provider if the settings give one. */

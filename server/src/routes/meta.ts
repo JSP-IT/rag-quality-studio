@@ -34,6 +34,7 @@ export async function registerMetaRoutes(app: FastifyInstance, ctx: AppContext):
       authenticated: auth !== null,
       signIn,
       person: auth?.person ? { ...auth.person, sso: people.get(auth.person.id).sso, hasPassword: config.localLogin && people.passwordHash(auth.person.id) !== null } : null,
+      program: auth?.program ? { id: auth.program.id, name: auth.program.name, role: auth.program.role, expiresAt: auth.program.expiresAt } : null,
       permissions: auth ? permissionsOf(auth.role) : [],
       sso: config.oidc ? { providerName: config.oidc.providerName } : null,
       ssoAuto,

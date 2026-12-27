@@ -5,6 +5,7 @@ import { DEFAULT_SOURCE_ID_PATTERN, sourceIdRegExp } from '../eval/citations.ts'
 import { CONTRACT_MAPPING } from '../adapters/mapping.ts';
 import { DEFAULT_K_VALUES } from '../eval/retrieval.ts';
 import { MIN_PASSWORD_LENGTH } from '../security/password.ts';
+import { DEFAULT_DAYS, MAX_DAYS } from '../services/tokens.ts';
 import { ROLES } from './roles.ts';
 import type { Person } from './types.ts';
 
@@ -195,6 +196,11 @@ const role = z.enum(ROLES as [Person['role'], ...Person['role'][]]);
 export const setupInput = z.object({ code: z.string().max(200).default(''), name: personName, email, password });
 export const signInInput = z.union([z.object({ token: z.string().min(1).max(1000) }), z.object({ email: z.string().trim().toLowerCase().max(254), password: z.string().max(200) })]);
 export const newPersonInput = z.object({ name: personName, email, role, password });
+export const tokenInput = z.object({
+  name: personName,
+  role: z.enum(['viewer', 'auditor', 'operator']),
+  days: z.number().int().min(1).max(MAX_DAYS).default(DEFAULT_DAYS),
+});
 export const personInput = z.object({ name: personName, email, role, closed: z.boolean().default(false) });
 export const passwordInput = z.object({ password });
 export const ownPasswordInput = z.object({ current: z.string().max(200), password });

@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
-import { body, ifMatch, pageQuery, withEtag, type AppContext } from '../context.ts';
+import { body, ifMatch, pageOf, pageQuery, seenBy, withEtag, type AppContext } from '../context.ts';
 import { createAdapter } from '../adapters/factory.ts';
 import { AdapterError } from '../adapters/types.ts';
+import { endpointWithoutKeys, judgeWithoutKeys } from '../domain/address.ts';
 import { endpointInput, judgeInput, secretInput, type EndpointInput, type JudgeInputBody } from '../domain/validation.ts';
 import type { Endpoint, Judge } from '../domain/types.ts';
 import { detectAbstention } from '../eval/abstention.ts';
@@ -61,7 +62,7 @@ export async function registerEndpointRoutes(app: FastifyInstance, ctx: AppConte
 
   app.get('/api/v1/endpoints', needs('read'), async (req) => {
     const { limit, cursor } = pageQuery(req);
-    return store.listEndpoints(limit, cursor);
+    return pageOf(store.listEndpoints(limit, cursor), seenBy(req, endpointWithoutKeys));
   });
 
   app.post('/api/v1/endpoints', needs('admin', BIG_BODY), async (req, reply) => {
@@ -71,7 +72,7 @@ export async function registerEndpointRoutes(app: FastifyInstance, ctx: AppConte
     return withEtag(reply, endpoint);
   });
 
-  app.get<{ Params: Params }>('/api/v1/endpoints/:id', needs('read'), async (req, reply) => withEtag(reply, store.requireEndpoint(req.params.id)));
+  app.get<{ Params: Params }>('/api/v1/endpoints/:id', needs('read'), async (req, reply) => withEtag(reply, seenBy(req, endpointWithoutKeys)(store.requireEndpoint(req.params.id))));
 
   app.put<{ Params: Params }>('/api/v1/endpoints/:id', needs('admin', BIG_BODY), async (req, reply) => {
     const input = checkEndpoint(body(endpointInput, req.body));
@@ -138,7 +139,7 @@ export async function registerEndpointRoutes(app: FastifyInstance, ctx: AppConte
 
   app.get('/api/v1/judges', needs('read'), async (req) => {
     const { limit, cursor } = pageQuery(req);
-    return store.listJudges(limit, cursor);
+    return pageOf(store.listJudges(limit, cursor), seenBy(req, judgeWithoutKeys));
   });
 
   app.post('/api/v1/judges', needs('admin'), async (req, reply) => {
@@ -148,7 +149,7 @@ export async function registerEndpointRoutes(app: FastifyInstance, ctx: AppConte
     return withEtag(reply, judge);
   });
 
-  app.get<{ Params: Params }>('/api/v1/judges/:id', needs('read'), async (req, reply) => withEtag(reply, store.requireJudge(req.params.id)));
+  app.get<{ Params: Params }>('/api/v1/judges/:id', needs('read'), async (req, reply) => withEtag(reply, seenBy(req, judgeWithoutKeys)(store.requireJudge(req.params.id))));
 
   app.put<{ Params: Params }>('/api/v1/judges/:id', needs('admin'), async (req, reply) => {
     const input = checkJudge(body(judgeInput, req.body));
