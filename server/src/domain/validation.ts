@@ -6,6 +6,7 @@ import { CONTRACT_MAPPING } from '../adapters/mapping.ts';
 import { DEFAULT_K_VALUES } from '../eval/retrieval.ts';
 import { MIN_PASSWORD_LENGTH } from '../security/password.ts';
 import { DEFAULT_DAYS, MAX_DAYS } from '../services/tokens.ts';
+import { HIDDEN } from './address.ts';
 import { ROLES } from './roles.ts';
 import type { Person } from './types.ts';
 
@@ -93,7 +94,9 @@ export const restInput = z
       .default({})
       .refine((h) => Object.keys(h).length <= 20, 'At most 20 headers')
       .refine((h) => Object.keys(h).every((k) => HEADER_NAME.test(k) && !FORBIDDEN_HEADERS.has(k.toLowerCase())), 'Invalid or reserved header name; put credentials in the stored credential')
-      .refine((h) => Object.values(h).every((v) => !/[\r\n\0]/.test(v)), 'Header values cannot contain line breaks'),
+      .refine((h) => Object.values(h).every((v) => !/[\r\n\0]/.test(v)), 'Header values cannot contain line breaks')
+      // What someone below administrator has copied must not replace the real value.
+      .refine((h) => !Object.values(h).some((v) => v.trim() === HIDDEN), `${HIDDEN} stands for a value that is not shown; give the value itself`),
     authHeader: z
       .string()
       .trim()

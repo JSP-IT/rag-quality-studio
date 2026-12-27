@@ -321,6 +321,7 @@ export const en = {
   'endpoints.bodyTemplate': 'Body template (JSON)',
   'endpoints.bodyTemplateHint': 'Placeholders: {{question}}, {{questionId}}, {{questionRef}}, {{topK}}, {{language}}. The default follows the native integration contract.',
   'endpoints.headers': 'Extra headers',
+  'endpoints.headersHidden': 'The values are shown only to administrators, because they may hold a key.',
   'endpoints.headersHint': 'One per line as Name: value. No secrets here: use the stored credential.',
   'endpoints.authHeader': 'Credential header',
   'endpoints.authHeaderHint': 'The header that carries the stored credential, such as Authorization or X-Api-Key.',

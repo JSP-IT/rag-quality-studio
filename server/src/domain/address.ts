@@ -1,6 +1,10 @@
-// An address of an endpoint or of a language model may hold a key in its query string or before the @, although credentials
-// belong in the stored credential. So only administrators, who can also change the address, see those parts.
+// An address of an endpoint or of a language model may hold a key in its query string or before the @, and so may an extra
+// request header, although credentials belong in the stored credential. So only administrators, who can also change them, see
+// those parts of an address and the values of the headers.
 import type { Endpoint, Judge, Run, RunEndpointSnapshot } from './types.ts';
+
+/** Stands for the value of a header that is not shown. It is never saved as a value. */
+export const HIDDEN = '•••';
 
 /** The address without the query string, the fragment and the user part. */
 export function addressWithoutKeys(url: string): string {
@@ -9,7 +13,9 @@ export function addressWithoutKeys(url: string): string {
 
 function snapshotWithoutKeys<T extends Endpoint | RunEndpointSnapshot>(e: T): T {
   const { rest } = e.settings;
-  return rest ? { ...e, settings: { ...e.settings, rest: { ...rest, url: addressWithoutKeys(rest.url) } } } : e;
+  if (!rest) return e;
+  const headers = Object.fromEntries(Object.keys(rest.headers).map((name) => [name, HIDDEN]));
+  return { ...e, settings: { ...e.settings, rest: { ...rest, url: addressWithoutKeys(rest.url), headers } } };
 }
 
 export const endpointWithoutKeys = (e: Endpoint): Endpoint => snapshotWithoutKeys(e);

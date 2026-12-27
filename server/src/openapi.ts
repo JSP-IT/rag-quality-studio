@@ -312,7 +312,7 @@ const schemas: Record<string, Json> = {
     {
       url: str('URL; placeholders {{question}}, {{questionId}}, {{questionRef}}, {{topK}} and {{language}} are URL-encoded. Only administrators see the query string and the user part, because they may hold a key.'),
       method: str('Method.', { enum: ['POST', 'GET'] }),
-      headers: { type: 'object', description: 'Extra headers without credentials.', additionalProperties: { type: 'string' } },
+      headers: { type: 'object', description: 'Extra headers without credentials. Only administrators see the values; others get "•••", which is refused as a value.', additionalProperties: { type: 'string' } },
       authHeader: str('Header for the stored credential.'),
       authPrefix: str('Text before the credential, such as "Bearer ".'),
       bodyTemplate: str('JSON body with placeholders inside string values.'),

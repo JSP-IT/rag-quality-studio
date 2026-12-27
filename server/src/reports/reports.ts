@@ -30,7 +30,7 @@ export function runReportJson(run: Run, results: RunResult[], appVersion: string
       status: run.status,
       datasetId: run.datasetId,
       datasetName: run.datasetName,
-      // A report goes to others, so an address never has the parts that may hold a key.
+      // A report goes to others, so it never has the parts of an address or the values of headers that may hold a key.
       endpoint: runWithoutKeys(run).endpoint,
       kValues: run.kValues,
       createdAt: run.createdAt,

@@ -57,7 +57,8 @@ The names in Finnish are *Lukija*, *Auditoija*, *Käyttäjä* and *Ylläpitäjä
 
 - An **auditor** changes nothing in the studio. The level is not a step between the others: it is reading, and the log.
 - The address of an endpoint or of a language model may hold a key after the question mark. Only administrators see that part, and a
-  user name in the address. It is not in downloaded reports. *Export everything* has whole addresses, because it is for restoring.
+  user name in the address. Of the extra headers of an endpoint, others see the names, with `•••` in place of the values. Downloaded
+  reports are the same for everyone and have neither. *Export everything* has them whole, because it is for restoring.
 - An endpoint sends questions to another server, so only an administrator makes and changes endpoints.
 - **Their own** work is what the person has made while signed in. What was made in version 0.1, without signing in, with
   `ADMIN_TOKEN` or by importing the installation has no maker, and only an administrator can delete it. Deleting a dataset

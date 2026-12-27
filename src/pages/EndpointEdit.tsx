@@ -32,7 +32,14 @@ const MAPPING_FIELDS: { key: keyof ResponseMapping; label: MessageKey; hint: Mes
   { key: 'abstainedPath', label: 'mapping.abstainedPath', hint: 'mapping.optionalHint' },
 ];
 
+/** Others than administrators get the settings without what may hold a key. When the level changes, they are loaded again, so that
+    the form never saves what was left out. */
 export function EndpointEdit({ id }: { id: string | null }) {
+  const manage = useCan()('admin');
+  return <LoadedEndpoint key={String(manage)} id={id} />;
+}
+
+function LoadedEndpoint({ id }: { id: string | null }) {
   const { t } = useI18n();
   const data = useLoad(() => (id ? api.endpoint(id) : Promise.resolve(null)), [id]);
   if (id && !data.data) {
@@ -219,7 +226,7 @@ function EndpointForm({ endpoint, reload }: { endpoint: Endpoint | null; reload:
                     {(id, hint) => <textarea id={id} aria-describedby={hint} rows={8} className="mono" value={bodyTemplate} onChange={(e) => setBodyTemplate(e.target.value)} />}
                   </Field>
                 ) : null}
-                <Field label={t('endpoints.headers')} hint={t('endpoints.headersHint')}>
+                <Field label={t('endpoints.headers')} hint={t(manage ? 'endpoints.headersHint' : 'endpoints.headersHidden')}>
                   {(id, hint) => <textarea id={id} aria-describedby={hint} rows={3} className="mono" value={headers} onChange={(e) => setHeaders(e.target.value)} />}
                 </Field>
                 <div className="row">

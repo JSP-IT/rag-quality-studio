@@ -267,7 +267,7 @@ describe('Idempotency-Key', () => {
   });
 });
 
-describe('an address that may hold a key', () => {
+describe('an address or a header that may hold a key', () => {
   it('is cut before the query string and without the user part', () => {
     expect(addressWithoutKeys('https://rag.example.com/v1/search?key=abc&x=/@y#z')).toBe('https://rag.example.com/v1/search');
     expect(addressWithoutKeys('https://user:pass@rag.example.com:8443/{{question}}/a@b')).toBe('https://rag.example.com:8443/{{question}}/a@b');
@@ -277,8 +277,8 @@ describe('an address that may hold a key', () => {
   it('is shown as a whole only to administrators', async () => {
     const { w, admin, dataset } = await world({ allowPrivateNetworks: true, judgeEnabled: true });
     const url = 'http://127.0.0.1:9/search?api-key=0123456789';
-    const endpoint = (await admin.call('POST', '/api/v1/endpoints', { name: 'REST', adapter: 'rest', settings: { rest: { url } } })).json();
-    expect(endpoint.settings.rest.url).toBe(url);
+    const endpoint = (await admin.call('POST', '/api/v1/endpoints', { name: 'REST', adapter: 'rest', settings: { rest: { url, headers: { 'X-Tenant': 'north-0123456789', 'X-Empty': '' } } } })).json();
+    expect(endpoint.settings.rest).toMatchObject({ url, headers: { 'X-Tenant': 'north-0123456789', 'X-Empty': '' } });
     const judge = (await admin.call('POST', '/api/v1/judges', { name: 'Model', url, model: 'm' })).json();
     const { id } = (await admin.call('POST', '/api/v1/runs', { datasetId: dataset.id, endpointId: endpoint.id })).json();
     await w.ctx.runner.wait(id);
@@ -292,14 +292,29 @@ describe('an address that may hold a key', () => {
           expect(res.body, `${role} ${path}`).not.toContain('0123456789');
         }
       }
-      expect((await p.send('GET', `/endpoints/${endpoint.id}`)).json().settings.rest.url).toBe('http://127.0.0.1:9/search');
+      const cut = { url: 'http://127.0.0.1:9/search', headers: { 'X-Tenant': '•••', 'X-Empty': '•••' } };
+      expect((await p.send('GET', `/endpoints/${endpoint.id}`)).json().settings.rest).toMatchObject(cut);
+      expect((await p.send('GET', `/runs/${id}`)).json().endpoint.settings.rest).toMatchObject(cut);
+      expect((await p.send('GET', `/runs/${id}/report`)).json().run.endpoint.settings.rest).toMatchObject(cut);
     }
     const started = await signedIn(w.app, w.ctx, 'operator', 'Onni').call('POST', '/api/v1/runs', { datasetId: dataset.id, endpointId: endpoint.id });
     expect(started.body).not.toContain('0123456789');
     await w.ctx.runner.wait(started.json().id);
-    // Administrators change the address, so they see it. A report is meant for others, so it never has it.
-    for (const path of ['/endpoints', '/judges', `/runs/${id}`]) expect((await admin.call('GET', `/api/v1${path}`)).body, path).toContain('0123456789');
+    // Administrators change these, so they see them. A report is meant for others, so it never has them.
+    for (const path of ['/endpoints', '/judges', `/runs/${id}`]) expect((await admin.call('GET', `/api/v1${path}`)).body, path).toContain('api-key=0123456789');
+    for (const path of ['/endpoints', `/endpoints/${endpoint.id}`, `/runs/${id}`, '/export']) expect((await admin.call('GET', `/api/v1${path}`)).body, path).toContain('north-0123456789');
     expect((await admin.call('GET', `/api/v1/runs/${id}/report`)).body).not.toContain('0123456789');
+  });
+
+  it('is never replaced by the mark that stands for it', async () => {
+    const { admin } = await world();
+    const settings = (headers: object) => ({ name: 'REST', adapter: 'rest', settings: { rest: { url: 'https://rag.example.com', headers } } });
+    const endpoint = (await admin.call('POST', '/api/v1/endpoints', settings({ 'X-Tenant': 'north' }))).json();
+    for (const value of ['•••', ' ••• ']) {
+      const refused = [await admin.call('PUT', `/api/v1/endpoints/${endpoint.id}`, settings({ 'X-Tenant': value })), await admin.call('POST', '/api/v1/endpoints', settings({ 'X-Tenant': value }))];
+      for (const res of refused) expect([res.statusCode, res.json().issues[0].path]).toEqual([400, 'settings.rest.headers']);
+    }
+    expect((await admin.call('GET', `/api/v1/endpoints/${endpoint.id}`)).json().settings.rest.headers).toEqual({ 'X-Tenant': 'north' });
   });
 
   it('and a token of this application are cut from messages', () => {

@@ -58,8 +58,8 @@ and what you have to do when you deploy it. For reporting a vulnerability see [S
   headers, and error texts from endpoints are passed through a redaction step that removes the stored credential and
   anything that looks like a bearer token, an API key, a password or an `sk-…` key.
 - A key belongs in the stored credential. If the address of an endpoint or a language model still has one after the question mark, only
-  administrators see it: others, reports and programs get the address without it. Extra headers are shown to everyone who can
-  read, so never put a key there.
+  administrators see it: others, reports and programs get the address without it. Of the extra headers of an endpoint they get only
+  the names, with `•••` in place of the values. The body template is shown to everyone who can read, so never put a key there.
 - Losing `SECRET_KEY` makes the stored credentials unreadable (runs then fail with `secret_unavailable`); store them
   again with a new key. Changing the key has the same effect.
 

@@ -323,6 +323,7 @@ export const fi: Record<MessageKey, string> = {
   'endpoints.bodyTemplate': 'Pyynnön runko (JSON)',
   'endpoints.bodyTemplateHint': 'Muuttujat: {{question}}, {{questionId}}, {{questionRef}}, {{topK}}, {{language}}. Oletus noudattaa sovelluksen omaa integraatiosopimusta.',
   'endpoints.headers': 'Lisäotsakkeet',
+  'endpoints.headersHidden': 'Arvot näytetään vain ylläpitäjille, koska niissä voi olla avain.',
   'endpoints.headersHint': 'Yksi riville muodossa Nimi: arvo. Ei salaisuuksia tähän: käytä tallennettua tunnusta.',
   'endpoints.authHeader': 'Tunnuksen otsake',
   'endpoints.authHeaderHint': 'Otsake, jossa tallennettu tunnus lähetetään, esimerkiksi Authorization tai X-Api-Key.',

@@ -41,7 +41,8 @@ All notable changes to this project are documented in this file. The format is b
 
 - The log of the server has requests to `/auth/` without what is after the question mark.
 - Only administrators see the query string and the user part in the addresses of endpoints and language models, because they may
-  hold a key. Reports never have them.
+  hold a key. The same goes for the values of the extra headers of an endpoint: others see `•••` in place of them. Reports never
+  have any of these.
 - A bearer token that is not valid is refused with 401 also where nobody signs in. Earlier it was ignored there.
 - Reading the `Authorization` header takes linear time, so a header full of spaces cannot slow the server down.
 

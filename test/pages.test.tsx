@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
-import type { AuditEntry, Role } from '../src/api';
+import { request, type AuditEntry, type Role } from '../src/api';
 import { translator } from '../src/i18n';
 import { en } from '../src/i18n/en';
 import { detailText } from '../src/pages/AuditLog';
@@ -212,6 +212,36 @@ describe('what each level sees', () => {
     expect(await screen.findByRole('button', { name: 'Add question' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Delete the dataset' })).toBeNull();
     expect(document.querySelector('.danger-zone')).toBeNull();
+  });
+});
+
+describe('an endpoint', () => {
+  it('is loaded again when the level changes, so that what was hidden is not saved', async () => {
+    let role: Role = 'operator';
+    const mapping = { retrievedPath: '$.retrieved', retrievedIdField: 'id', retrievedRankField: '', retrievedScoreField: '', answerPath: '', citedIdsPath: '', abstainedPath: '' };
+    const endpoint = () => {
+      const [url, tenant] = role === 'admin' ? ['https://rag.example.com/?key=1', 'north'] : ['https://rag.example.com/', '•••'];
+      const settings = { topK: 10, timeoutMs: 30000, maxResponseBytes: 2097152, abstention: { useFlag: true, emptyCitations: false, phrases: [] }, fixture: null };
+      const rest = { url, method: 'GET', headers: { 'X-Tenant': tenant }, authHeader: '', authPrefix: '', bodyTemplate: '', mapping };
+      return { id: 'e1', name: 'REST', description: '', adapter: 'rest', settings: { ...settings, rest }, hasSecret: false, demo: false, version: 1, createdAt: '', updatedAt: '' };
+    };
+    const sent = fakeServer({
+      'GET /info': () => info({}, role),
+      'GET /endpoints/e1': endpoint,
+      'PUT /endpoints/e1': endpoint,
+      'GET /refused': () => new Response(JSON.stringify({ error: 'not_allowed', message: '' }), { status: 403 }),
+    });
+    window.location.hash = '#/endpoints/e1';
+    render(<App />);
+    expect(await screen.findByLabelText('Extra headers')).toHaveValue('X-Tenant: •••');
+    expect(screen.getByLabelText('Extra headers')).toBeDisabled();
+    expect(screen.getByText(/^The values are shown only to administrators/)).toBeVisible();
+
+    role = 'admin';
+    await request('GET', '/refused').catch(() => undefined);
+    await waitFor(() => expect(screen.getByLabelText('Extra headers')).toHaveValue('X-Tenant: north'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ settings: { rest: { url: 'https://rag.example.com/?key=1', headers: { 'X-Tenant': 'north' } } } }));
   });
 });
 

@@ -4386,7 +4386,7 @@
           },
           "headers": {
             "type": "object",
-            "description": "Extra headers without credentials.",
+            "description": "Extra headers without credentials. Only administrators see the values; others get \"•••\", which is refused as a value.",
             "additionalProperties": {
               "type": "string"
             }
