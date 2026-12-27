@@ -32,6 +32,11 @@ and what you have to do when you deploy it. For reporting a vulnerability see [S
   whether the account exists or not. Tokens and codes are compared in constant time.
 - Behind a proxy set `TRUST_PROXY=true`, so that these limits are per person and not for everyone together. Only the address that
   the proxy itself added is used.
+- **Single sign-on** ([single-sign-on.md](single-sign-on.md)) uses the authorization code flow with PKCE, `state` and `nonce`. The
+  signature, issuer, audience and expiry of the ID token are checked. An account is linked by email address, and takes a new
+  address, only when the provider has verified it. The provider's logout token is checked in the same way, and it is the only
+  request that needs no known host name and no anti-forgery header: its signature is the authorization. Tokens, codes and the
+  client secret are not logged. The ID token is stored in the database with the session, so protect the file.
 - Every request that changes something (and is not authorised by a bearer token) needs the header
   `X-Requested-With: rag-quality-studio`. Browsers cannot send it across sites without permission, so this blocks
   cross-site request forgery.

@@ -20,6 +20,7 @@
     "lint": "eslint .",
     "test": "vitest run && npm run test --workspace server",
     "test:e2e": "playwright test",
+    "test:keycloak": "node e2e/keycloak.mjs",
     "openapi": "npm run openapi --workspace server",
     "samples": "npm run samples --workspace server",
     "licenses": "node scripts/check-licenses.mjs"

@@ -227,6 +227,9 @@ administrators add the others.
 The whole table, a forgotten password, the audit log, updating from version 0.1 and sharing the language and the theme with
 other applications: [docs/people-and-levels.md](docs/people-and-levels.md).
 
+**Single sign-on** with an OpenID Connect provider, such as Keycloak, is optional. The provider then decides who gets in and with
+which level, beside the passwords or instead of them: [docs/single-sign-on.md](docs/single-sign-on.md).
+
 ## Configuration
 
 All settings are environment variables. Secrets can also come from a file (`NAME_FILE`).
@@ -242,6 +245,12 @@ All settings are environment variables. Secrets can also come from a file (`NAME
 | `AUDIT_RETENTION_DAYS` | `365` | How long the audit log is kept, 1–3650 days |
 | `TRUST_PROXY` | `false` | `true` when exactly one reverse proxy is in front: the limit of sign-in attempts and the audit log then use the person's own address |
 | `PUBLIC_URL` | none | The address people use, such as `https://rag-quality.example.com`; its host is accepted |
+| `OIDC_ISSUER` | none | The address of an OpenID Connect provider, such as `https://auth.example.com/realms/example`. Turns [single sign-on](docs/single-sign-on.md) on; needs `PUBLIC_URL` and the two next settings |
+| `OIDC_CLIENT_ID` | none | The studio's client id at the provider |
+| `OIDC_CLIENT_SECRET` / `OIDC_CLIENT_SECRET_FILE` | none | The client's secret |
+| `OIDC_PROVIDER_NAME` | none | The name on the sign-in button; without it the button says *single sign-on* |
+| `AUTH_LOCAL_LOGIN` | `true` | `false` turns passwords off, so that single sign-on is the only way in. No effect without `OIDC_ISSUER` |
+| `OIDC_ALLOW_HTTP` | `false` | Accepts an `http` address of the provider elsewhere than on this computer |
 | `ALLOWED_HOSTS` | none | Comma-separated host names the server answers to (instead of `PUBLIC_URL`'s host) |
 | `COOKIE_SECURE` | `false` | `true` behind HTTPS |
 | `ALLOW_PRIVATE_NETWORKS` | `false` | Allows endpoints on private and loopback addresses; never metadata or link-local |
@@ -295,18 +304,18 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" \
 
 ## Interoperability
 
-RAG Quality Studio adopts areas 1, 2, 3, 7, 8, 9 and 10 of the
+RAG Quality Studio adopts areas 1, 2, 3, 4, 7, 8, 9 and 10 of the
 [JSP-IT application interoperability standard](https://github.com/JSP-IT-Solutions-Group/.github/blob/main/docs/interoperability/README.md),
-version **1.0.0**. People sign in with accounts of the studio itself, so area 4 (OpenID Connect) is not adopted;
-put an authenticating reverse proxy in front if you need single sign-on. It sends **no events or webhooks** (area 5)
+version **1.0.0**. It sends **no events or webhooks** (area 5)
 and does not accept an `Idempotency-Key` (area 6): loading the demo again replaces it and imports are all or nothing,
 so those can be repeated safely, but creating a record twice creates two.
 
 | Area | In RAG Quality Studio | Tests |
 |---|---|---|
-| 1. Independent deployment | One process with its own SQLite file, no other service needed; secrets also from files (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`, `SETUP_CODE_FILE`); a `linux/amd64` and `linux/arm64` image with OCI labels, a release archive and running from source | The Docker smoke test and the arm64 build in CI; `server/test/api.test.ts`: *serves health, info and the OpenAPI document* |
+| 1. Independent deployment | One process with its own SQLite file, no other service needed; secrets also from files (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`, `SETUP_CODE_FILE`, `OIDC_CLIENT_SECRET_FILE`); a `linux/amd64` and `linux/arm64` image with OCI labels, a release archive and running from source | The Docker smoke test and the arm64 build in CI; `server/test/api.test.ts`: *serves health, info and the OpenAPI document* |
 | 2. REST APIs | `/api/v1`, OpenAPI 3.1 at `/api/v1/openapi.json` linted with vacuum (warnings fail); errors as `{"error", "message", "issues"}` with stable codes and messages in the `Accept-Language` language; cursor paging; `ETag` and `If-Match` with `412`; bearer authentication | `server/test/openapi.test.ts` (*is committed as api/openapi.json*, *has examples that validate against their schemas*, *matches the responses of the running app*); `server/test/api.test.ts`: *answers errors with a stable code and a translated message*, *creates, pages, versions and deletes*; the *OpenAPI lint* CI job |
 | 3. Identifiers | App id `rag-quality-studio`; a random installation id (`/api/v1/info`); every record has a random UUID and a version; the backup keeps ids | `server/test/api.test.ts`: *creates, pages, versions and deletes*, *round-trips the whole installation and refuses a non-empty target* |
+| 4. Signing in | Optional single sign-on with OpenID Connect: authorization code with PKCE, `state` and `nonce`; levels from the claim `resource_access.<client id>.roles`; signing out at the provider and from the provider (back-channel logout). Without it the studio has its own accounts ([docs/single-sign-on.md](docs/single-sign-on.md)) | `server/test/sso.test.ts`; `e2e/keycloak.mjs` against a real Keycloak, run by hand |
 | 7. Data import and export | Versioned envelopes (`format`, `formatVersion`, `app`, `appVersion`) for datasets, fixtures, the installation export and reports; newer versions and unknown formats refused; checked completely before writing; CSV in each language's convention with formula protection ([docs/export-formats.md](docs/export-formats.md)) | `server/test/api.test.ts`: *exports and imports datasets as JSON and CSV*, *round-trips the whole installation and refuses a non-empty target*; `server/test/samples.test.ts` |
 | 8. Finnish and English | Every page, message, error, CSV heading and report in both languages; `lang` follows the choice; numbers and dates with `Intl` | `test/i18n.test.ts` (the same keys and placeholders, also in the report texts); `e2e`: *works in Finnish* and the accessibility checks in both languages |
 | 9. Accessibility and user interface | WCAG 2.2 AA as the target, in light and dark; keyboard operation, skip link, labelled controls, status messages for screen readers; regressions marked in words, not only colour | `e2e`: *has no accessibility violations* (axe-core, WCAG 2.0/2.1 A and AA and 2.2 AA, on every page in both themes and languages), *the HTML reports have no accessibility violations*, *works with the keyboard* |

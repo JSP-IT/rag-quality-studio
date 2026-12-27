@@ -27,11 +27,11 @@ the React web interface as static files. It has no other services, no queue and 
 | `server/src/domain` | The data model shared with the web interface (`types.ts`, types only) and the validation of every API body (`validation.ts`, zod) |
 | `server/src/eval` | The metrics as **pure functions**: retrieval (`retrieval.ts`), citation checks (`citations.ts`), abstention detection (`abstention.ts`), the run summary (`aggregate.ts`) and baseline-versus-candidate comparison (`compare.ts`). A lint rule forbids imports of the database, the network, adapters or the server here, so the figures depend only on their inputs |
 | `server/src/adapters` | Turning a question into a response: the REST adapter (`rest.ts`: request template, `mapping.ts`: response mapping, `json-path.ts`), the fixture adapter, the OpenAI-compatible language-model client (`judge.ts`) and the guarded HTTP transport (`transport.ts`) |
-| `server/src/security` | The SSRF guard (`ssrf.ts`), credential encryption (`crypto.ts`), redaction of secrets from texts (`redact.ts`), passwords, the limit of attempts, sessions (`sessions.ts`) and who may do what (`access.ts`, with the levels in `domain/roles.ts`) |
+| `server/src/security` | The SSRF guard (`ssrf.ts`), credential encryption (`crypto.ts`), redaction of secrets from texts (`redact.ts`), passwords, the limit of attempts, sessions (`sessions.ts`), who may do what (`access.ts`, with the levels in `domain/roles.ts`) and single sign-on (`oidc.ts`: openid-client for signing in, jose for the provider's logout tokens) |
 | `server/src/db` | Opening the SQLite file, the schema migrations and transactions |
 | `server/src/services` | The repository (`store.ts`), people (`people.ts`), the audit log (`audit.ts`), the run executor (`runner.ts`), the demo, CSV, dataset and installation import and export, and the sample files |
 | `server/src/reports` | The downloadable reports and their texts in English and Finnish |
-| `server/src/routes` | The HTTP API; `openapi.ts` describes it |
+| `server/src/routes` | The HTTP API; `openapi.ts` describes it. `sso.ts` has the addresses of single sign-on under `/auth/oidc`, which are for the browser and the provider and not a part of the API |
 | `src` | The web interface: pages, components, the API client and the texts (`src/i18n`) |
 
 ## A run
@@ -68,6 +68,9 @@ runs and their snapshots.
   the record changed.
 - Authentication: `Authorization: Bearer <ADMIN_TOKEN>` or the session cookie; non-`GET` requests from the browser need
   `X-Requested-With: rag-quality-studio`.
+- Single sign-on keeps nothing on the server while the person is at the provider: `state`, `nonce`, the PKCE verifier and the
+  page to return to are in an encrypted cookie for ten minutes. After it the person has an ordinary session. The ID token is kept
+  with the session for signing out, and its `sid` for the provider's logout tokens.
 - Every route is registered with the right it needs (`needs('read' | 'work' | 'audit' | 'admin' | 'signedIn' | 'public')`); the
   server does not start with a route that has none. A change and its entry in the audit log are written in one transaction
   (`ctx.record`).
