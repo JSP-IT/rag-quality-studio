@@ -171,7 +171,7 @@ test('the language and the theme go between two applications of one domain', asy
 
 for (const theme of ['light', 'dark'] as const) {
   for (const language of ['en', 'fi'] as const) {
-    test(`the pages of people have no accessibility violations (${theme}, ${language})`, async ({ page, context }) => {
+    test(`the pages of people have no accessibility violations and fit on a phone (${theme}, ${language})`, async ({ page, context }) => {
       await context.addCookies([{ name: 'workbench_preferences', value: `language=${language}&theme=${theme}&domain=workbench.localhost`, domain: '.workbench.localhost', path: '/' }]);
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -186,6 +186,11 @@ for (const theme of ['light', 'dark'] as const) {
         await page.waitForLoadState('networkidle');
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         found.push(...(await axe(page)).map((v) => `${route}: ${v}`));
+        // On a phone only the tables scroll sideways, not the page.
+        await page.setViewportSize({ width: 360, height: 800 });
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (width > 360) found.push(`${route}: ${width} px wide on a phone`);
+        await page.setViewportSize({ width: 1280, height: 720 });
       }
       expect(found).toEqual([]);
     });
