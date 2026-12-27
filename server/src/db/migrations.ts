@@ -169,4 +169,15 @@ ALTER TABLE datasets ADD COLUMN created_by TEXT;
 ALTER TABLE runs ADD COLUMN created_by TEXT;
 `,
   },
+  {
+    version: 3,
+    name: 'single sign-on',
+    sql: `
+ALTER TABLE people ADD COLUMN oidc_subject TEXT;
+CREATE UNIQUE INDEX people_oidc_subject ON people (oidc_subject);
+ALTER TABLE sessions ADD COLUMN id_token TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN sid TEXT NOT NULL DEFAULT '';
+CREATE INDEX sessions_sid ON sessions (sid);
+`,
+  },
 ];

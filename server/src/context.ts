@@ -7,6 +7,7 @@ import { HttpError, languageOf } from './http.ts';
 import { SESSION_COOKIE, SESSION_HOURS, type Sessions } from './security/sessions.ts';
 import type { Audit, Target } from './services/audit.ts';
 import type { People } from './services/people.ts';
+import type { OidcClient } from './security/oidc.ts';
 import type { Runner } from './services/runner.ts';
 import { DEFAULT_LIMIT, MAX_LIMIT, type Store } from './services/store.ts';
 
@@ -19,6 +20,8 @@ export interface AppContext {
   sessions: Sessions;
   people: People;
   audit: Audit;
+  /** Single sign-on; null when it is off. */
+  oidc: OidcClient | null;
   /** What makes the first administrator, besides the administrator token; null when only the token does. */
   setupCode: string | null;
   /** Does a change and writes it to the audit log: both, or neither when one of them fails. */

@@ -10,17 +10,17 @@ const known = (key: string): key is MessageKey => key in en;
 /** What an entry tells besides who, what and when: levels, counts, names. */
 export function detailText(entry: AuditEntry, t: Translate): string {
   const { from, to, ...rest } = entry.details;
-  const role = (value: unknown) => (known(`role.${value}`) ? t(`role.${value}` as MessageKey) : String(value));
-  const parts = from || to ? [`${role(from)} → ${role(to)}`] : [];
+  const named = (prefix: string, value: unknown) => (known(`${prefix}.${value}`) ? t(`${prefix}.${value}` as MessageKey) : String(value));
+  const parts = from || to ? [`${named('role', from)} → ${named('role', to)}`] : [];
   for (const [key, value] of Object.entries(rest)) {
     const label = known(`audit.detail.${key}`) ? t(`audit.detail.${key}` as MessageKey) : key;
     const text =
-      key === 'role'
-        ? role(value)
+      key === 'role' || key === 'method' || key === 'reason'
+        ? named(key === 'role' ? 'role' : `audit.${key}`, value)
         : key === 'modelEvaluation'
           ? t(value === 'allowed' ? 'audit.allowed' : 'audit.notAllowed')
           : Array.isArray(value)
-            ? value.join(', ')
+            ? value.map((v) => (entry.action === 'person.changed' ? named('audit.field', v) : v)).join(', ')
             : String(value);
     parts.push(`${label}: ${text}`);
   }

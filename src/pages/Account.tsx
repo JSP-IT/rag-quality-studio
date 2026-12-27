@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { api, type AppInfo } from '../api';
 import { NewPasswordFields, useNewPassword } from '../components/SetupForm';
-import { ErrorNotice, Field, PageHeader, useToast } from '../components/ui';
+import { ErrorNotice, Field, PageHeader, useAppState, useToast } from '../components/ui';
 import { useI18n } from '../i18n';
 
 /** The person's own account: who they are here, and the password. */
 export function Account({ person }: { person: NonNullable<AppInfo['person']> }) {
   const { t } = useI18n();
+  const { info } = useAppState();
   const toast = useToast();
   const [current, setCurrent] = useState('');
   const password = useNewPassword();
@@ -38,6 +39,12 @@ export function Account({ person }: { person: NonNullable<AppInfo['person']> }) 
         <dl className="pairs">
           <dt>{t('people.email')}</dt>
           <dd>{person.email}</dd>
+          {info.sso && person.sso ? (
+            <>
+              <dt>{t('auth.signIn')}</dt>
+              <dd>{info.sso.providerName ?? t('auth.sso')}</dd>
+            </>
+          ) : null}
           <dt>{t('people.role')}</dt>
           <dd>
             {t(`role.${person.role}`)}
@@ -45,20 +52,24 @@ export function Account({ person }: { person: NonNullable<AppInfo['person']> }) 
           </dd>
         </dl>
       </section>
-      <form className="card form" onSubmit={save} aria-labelledby="account-password">
-        <h2 id="account-password">{t('password.change')}</h2>
-        <p>{t('password.changeText')}</p>
-        <ErrorNotice error={error} />
-        <Field label={t('password.current')}>
-          {(id) => <input id={id} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />}
-        </Field>
-        <NewPasswordFields value={password} />
-        <div className="actions">
-          <button type="submit" disabled={busy}>
-            {t('password.change')}
-          </button>
-        </div>
-      </form>
+      {person.hasPassword ? (
+        <form className="card form" onSubmit={save} aria-labelledby="account-password">
+          <h2 id="account-password">{t('password.change')}</h2>
+          <p>{t('password.changeText')}</p>
+          <ErrorNotice error={error} />
+          <Field label={t('password.current')}>
+            {(id) => <input id={id} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />}
+          </Field>
+          <NewPasswordFields value={password} />
+          <div className="actions">
+            <button type="submit" disabled={busy}>
+              {t('password.change')}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p>{t('account.noPassword')}</p>
+      )}
     </>
   );
 }

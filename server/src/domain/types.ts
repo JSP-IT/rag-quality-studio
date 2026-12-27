@@ -390,7 +390,7 @@ export interface Comparison {
 }
 
 /** How this installation lets people in: nobody signs in, the first administrator is missing, or what is asked for. */
-export type SignInMode = 'open' | 'setup' | 'token' | 'password';
+export type SignInMode = 'open' | 'setup' | 'token' | 'password' | 'sso';
 
 export interface Person {
   id: string;
@@ -399,6 +399,8 @@ export interface Person {
   role: Role;
   /** A closed account cannot sign in. Its name stays in the audit log. */
   closed: boolean;
+  /** Signs in with single sign-on: the provider decides the name, the email address and the level at every sign-in. */
+  sso: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -428,6 +430,9 @@ export interface ServerSettings {
   trustProxy: boolean;
   cookieSecure: boolean;
   adminTokenSet: boolean;
+  /** The issuer of single sign-on; null without it. */
+  oidcIssuer: string | null;
+  localLogin: boolean;
   secretKeySet: boolean;
   allowPrivateNetworks: boolean;
   endpointAllowList: string[];
@@ -446,9 +451,17 @@ export interface AppInfo {
   authenticated: boolean;
   signIn: SignInMode;
   /** The signed-in person; null without signing in and with the administrator token. */
-  person: { id: string; name: string; email: string; role: Role } | null;
+  person: { id: string; name: string; email: string; role: Role; sso: boolean; hasPassword: boolean } | null;
   /** What the caller may do; the page hides the rest. */
   permissions: readonly Permission[];
+  /** Single sign-on, when it is on; the name of the provider if the settings give one. */
+  sso: { providerName: string | null } | null;
+  /** The page goes to single sign-on by itself: there is no other way in, and it has not just been there. */
+  ssoAuto: boolean;
+  /** The person has just signed out. */
+  signedOut: boolean;
+  /** The language that the sign-in address asked for; told once, after signing in. */
+  language?: Language;
   judgeEnabled: boolean;
   secretsAvailable: boolean;
   allowPrivateNetworks: boolean;

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import type { AuditEntry, Role } from '../src/api';
 import { translator } from '../src/i18n';
@@ -59,6 +59,73 @@ describe('signing in', () => {
     window.location.hash = '#/runs';
     render(<App />);
     expect(await screen.findByLabelText('Password')).toBeVisible();
+  });
+});
+
+describe('single sign-on', () => {
+  const out = { authenticated: false, authRequired: true, person: null, permissions: [], sso: { providerName: null } };
+  const replace = vi.fn();
+  const assign = vi.fn();
+  beforeEach(() => {
+    replace.mockReset();
+    assign.mockReset();
+    window.location.hash = '#/runs';
+    // jsdom does not go to other pages.
+    vi.stubGlobal('location', { hash: '#/runs', hostname: 'localhost', protocol: 'http:', replace, assign });
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('is offered beside the password, with the page to return to and the language', async () => {
+    fakeServer({ 'GET /info': info({ ...out, signIn: 'password' }) });
+    render(<App />);
+    expect(await screen.findByRole('link', { name: 'Sign in with single sign-on' })).toHaveAttribute('href', 'auth/oidc/login?next=%2F%23%2Fruns&lang=en');
+    expect(screen.getByLabelText('Password')).toBeVisible();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('is the only way when passwords are off, and starts by itself only when the server says so', async () => {
+    fakeServer({ 'GET /info': info({ ...out, signIn: 'sso', signedOut: true, sso: { providerName: 'Example' } }) });
+    const page = render(<App />);
+    expect(await screen.findByRole('link', { name: 'Sign in with Example' })).toBeVisible();
+    expect(screen.getByText('You have signed out.')).toBeVisible();
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    page.unmount();
+
+    fakeServer({ 'GET /info': info({ ...out, signIn: 'sso', ssoAuto: true }) });
+    render(<App />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('auth/oidc/login?next=%2F%23%2Fruns&lang=en'));
+  });
+
+  it('takes the language of the sign-in address, and signs out at the provider too', async () => {
+    fakeServer({
+      'GET /info': info({ signIn: 'sso', language: 'fi', sso: { providerName: null }, person: { id: 'me', name: 'Aino Example', email: 'aino@example.com', role: 'admin', sso: true, hasPassword: false } }, 'admin'),
+      'DELETE /session': { signOutUrl: 'https://auth.example.com/logout?x=1' },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kirjaudu ulos' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example.com/logout?x=1'));
+    expect(localStorage.getItem('rag-quality-studio.language')).toBe('fi');
+  });
+
+  it('leaves the names, the levels and the passwords to the sign-in service', async () => {
+    const person = { id: 'me', name: 'Aino Example', email: 'aino@example.com', role: 'admin' as const, sso: true, hasPassword: false };
+    vi.unstubAllGlobals();
+    fakeServer({
+      'GET /info': info({ signIn: 'sso', sso: { providerName: null }, person }, 'admin'),
+      'GET /people': { items: [{ ...person, closed: false, version: 1 }, { ...person, id: 'p2', name: 'Onni Example', closed: false, version: 1 }], nextCursor: null },
+    });
+    window.location.hash = '#/people';
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Onni Example' }));
+    expect(screen.queryByRole('button', { name: 'Add a person' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New password/ })).toBeNull();
+    expect(screen.getByLabelText('Name')).toBeDisabled();
+    expect(screen.getByLabelText('Level', { selector: 'select' })).toBeDisabled();
+    expect(screen.getByLabelText('The account is closed')).toBeEnabled();
+    window.location.hash = '#/account';
+    expect(await screen.findByText('You have no password here, because you sign in with single sign-on.')).toBeVisible();
+    expect(screen.queryByLabelText('Current password')).toBeNull();
   });
 });
 

@@ -13,6 +13,7 @@ happens, and then holds for everybody:
 | Nothing | **Nobody signs in.** Everyone who can reach the address may do everything, as in version 0.1. The server answers only to `localhost`, `127.0.0.1` and `[::1]` (and to `PUBLIC_URL` or `ALLOWED_HOSTS`, if you set them). Signing in begins the moment the **first administrator** is made under *People* |
 | `SETUP_CODE` | Signing in is needed from the first start. Until the first administrator has been made, the page shows only the form for it |
 | `ADMIN_TOKEN` | Signing in is needed from the first start. People sign in with the token until the first administrator has been made. After that the token works only for programs |
+| `OIDC_ISSUER` | Signing in is needed from the first start, with [single sign-on](single-sign-on.md). The provider decides each person's level |
 
 ## The first administrator
 
@@ -88,7 +89,7 @@ has been made.
 
 Administrators and auditors see under *Audit log* who did what, to what and when, with the network address:
 
-- signing in and out, failed attempts and wrong setup codes;
+- signing in and out, failed attempts and wrong setup codes, and whether it was with single sign-on;
 - people: adding, changes, levels, closing, passwords;
 - endpoints and language models: changes (the names of the changed settings, not their values), storing and removing a
   credential, test questions;

@@ -24,6 +24,10 @@ const MESSAGES: Record<string, { en: string; fi: string }> = {
     fi: 'Ihmiset kirjautuvat sähköpostiosoitteellaan. Ylläpitäjän tunniste kelpaa enää ohjelmille.',
   },
   people_only: { en: 'Only a person who has signed in can do this.', fi: 'Tämän voi tehdä vain sisään kirjautunut henkilö.' },
+  local_login_off: {
+    en: 'There are no passwords here. People sign in with single sign-on, and their accounts are managed there.',
+    fi: 'Täällä ei ole salasanoja. Henkilöt kirjautuvat kertakirjautumisella, ja heidän tilejään hallitaan siellä.',
+  },
   last_admin: { en: 'At least one administrator is needed.', fi: 'Ylläpitäjiä on oltava vähintään yksi.' },
   email_in_use: { en: 'Someone already has this email address.', fi: 'Sähköpostiosoite on jo toisella henkilöllä.' },
   forbidden: { en: 'The request is missing the X-Requested-With header.', fi: 'Pyynnöstä puuttuu X-Requested-With-otsake.' },

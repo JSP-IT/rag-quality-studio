@@ -32,6 +32,11 @@ and what you have to do when you deploy it. For reporting a vulnerability see [S
   whether the account exists or not. Tokens and codes are compared in constant time.
 - Behind a proxy set `TRUST_PROXY=true`, so that these limits are per person and not for everyone together. Only the address that
   the proxy itself added is used.
+- **Single sign-on** ([single-sign-on.md](single-sign-on.md)) uses the authorization code flow with PKCE, `state` and `nonce`. The
+  signature, issuer, audience and expiry of the ID token are checked. An account is linked by email address, and takes a new
+  address, only when the provider has verified it. The provider's logout token is checked in the same way, and it is the only
+  request that needs no known host name and no anti-forgery header: its signature is the authorization. Tokens, codes and the
+  client secret are not logged. The ID token is stored in the database with the session, so protect the file.
 - Every request that changes something (and is not authorised by a bearer token) needs the header
   `X-Requested-With: rag-quality-studio`. Browsers cannot send it across sites without permission, so this blocks
   cross-site request forgery.
@@ -99,9 +104,9 @@ Datasets, CSV and JSON imports, fixture documents and every endpoint response ar
   it). The HTML reports escape every value.
 - CSV exports protect cells that a spreadsheet would run as a formula.
 - Request bodies are limited in size (1 MiB; 20 MiB for dataset, question and endpoint imports; 100 MiB for an
-  installation import). One client address can send 1,200 requests a
-  minute, whether they are allowed or not, so tokens cannot be tried without end. Signing in, loading the demo and testing
-  an endpoint have lower limits of their own.
+  installation import). One client address can send 1,200 requests a minute, whether they are allowed or not, so tokens cannot be
+  tried without end. Signing in (also with single sign-on), the provider's logout tokens, loading the demo and testing an
+  endpoint have lower limits of their own.
 
 ## Browser protection
 

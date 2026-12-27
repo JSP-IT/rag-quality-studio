@@ -28,6 +28,7 @@ app.log.info(
     database: config.databasePath,
     credentials: config.secretKey ? 'encrypted with SECRET_KEY' : 'cannot be stored (no SECRET_KEY)',
     signIn: signInMode(config, ctx.people),
+    singleSignOn: config.oidc ? config.oidc.issuer : 'off',
     adminToken: config.adminToken ? 'set' : 'not set',
     privateNetworks: config.allowPrivateNetworks ? 'allowed' : 'refused',
     judge: config.judgeEnabled ? 'enabled' : 'off',

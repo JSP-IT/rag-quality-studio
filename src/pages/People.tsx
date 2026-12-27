@@ -14,7 +14,8 @@ export function People() {
       <PageHeader title={t('people.title')}>
         <p className="lead">{t('people.intro')}</p>
       </PageHeader>
-      {info.signIn === 'password' ? (
+      {info.sso ? <Notice>{t(info.signIn === 'sso' ? 'people.ssoOnly' : 'people.sso')}</Notice> : null}
+      {info.signIn === 'password' || info.signIn === 'sso' ? (
         <PeopleList />
       ) : (
         <>
@@ -43,6 +44,7 @@ function PeopleList() {
   const { t } = useI18n();
   const { info, reloadInfo } = useAppState();
   const manage = useCan()('admin');
+  const passwords = info.signIn !== 'sso';
   const list = useLoad(() => api.people(), []);
   const [open, setOpen] = useState<Open>(null);
 
@@ -55,7 +57,7 @@ function PeopleList() {
 
   return (
     <>
-      {manage ? (
+      {manage && passwords ? (
         open?.id === 'new' ? (
           <PersonForm person={null} onDone={done} onCancel={() => setOpen(null)} />
         ) : (
@@ -101,7 +103,10 @@ function PeopleList() {
                     <td>
                       {p.name} {p.id === info.person?.id ? <Badge>{t('people.you')}</Badge> : null}
                     </td>
-                    <td>{p.email}</td>
+                    <td>
+                      {p.email}
+                      {info.sso && p.sso ? <div className="sub">{t('auth.sso')}</div> : null}
+                    </td>
                     <td>{t(`role.${p.role}`)}</td>
                     <td>{p.closed ? <Badge tone="warning">{t('people.closed')}</Badge> : <Badge tone="success">{t('people.active')}</Badge>}</td>
                     {manage ? (
@@ -109,7 +114,7 @@ function PeopleList() {
                         <button type="button" className="button-ghost" onClick={() => setOpen({ id: p.id, what: 'edit' })} aria-label={t('people.editLabel', { name: p.name })}>
                           {t('common.edit')}
                         </button>
-                        {p.id === info.person?.id ? null : (
+                        {p.id === info.person?.id || !passwords ? null : (
                           <button
                             type="button"
                             className="button-ghost"
@@ -136,7 +141,10 @@ function PeopleList() {
 
 function PersonForm({ person, onDone, onCancel }: { person: Person | null; onDone: () => void; onCancel: () => void }) {
   const { t } = useI18n();
+  const { info } = useAppState();
   const toast = useToast();
+  // The provider would write over a change here at the next sign-in.
+  const fromProvider = Boolean(info.sso && person?.sso);
   const [name, setName] = useState(person?.name ?? '');
   const [email, setEmail] = useState(person?.email ?? '');
   const [role, setRole] = useState<Role>(person?.role ?? 'viewer');
@@ -164,14 +172,17 @@ function PersonForm({ person, onDone, onCancel }: { person: Person | null; onDon
     <form className="card form" onSubmit={save} aria-labelledby="person-form">
       <h2 id="person-form">{person ? person.name : t('people.add')}</h2>
       <ErrorNotice error={error} />
+      {fromProvider ? <p>{t('people.fromProvider')}</p> : null}
       <div className="row">
-        <Field label={t('people.name')}>{(id) => <input id={id} autoComplete="off" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label={t('people.name')}>
+          {(id) => <input id={id} autoComplete="off" disabled={fromProvider} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
         <Field label={t('people.email')}>
-          {(id) => <input id={id} type="email" autoComplete="off" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />}
+          {(id) => <input id={id} type="email" autoComplete="off" disabled={fromProvider} required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />}
         </Field>
         <Field label={t('people.role')} hint={t(`role.${role}.text`)}>
           {(id, hint) => (
-            <select id={id} aria-describedby={hint} value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <select id={id} aria-describedby={hint} disabled={fromProvider} value={role} onChange={(e) => setRole(e.target.value as Role)}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {t(`role.${r}`)}

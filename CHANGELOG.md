@@ -14,6 +14,9 @@ All notable changes to this project are documented in this file. The format is b
   new passwords; a command on the server resets a password. See [docs/people-and-levels.md](docs/people-and-levels.md).
 - An **audit log** of sign-ins, people, endpoints, credentials (never their values), datasets, runs and exports, for
   administrators and auditors. `AUDIT_RETENTION_DAYS` sets how long it is kept.
+- **Single sign-on** with an OpenID Connect provider, such as Keycloak, beside the passwords or instead of them. The provider
+  decides the levels, signing out ends the session at both, and the provider can end the sessions here. Off by default. See
+  [docs/single-sign-on.md](docs/single-sign-on.md).
 - **Theme choice:** light, dark or the same as the device.
 - The language and the theme can be shared with other applications under the same parent domain, when a common start page has made
   the cookie `workbench_preferences`.
@@ -32,6 +35,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Security
 
+- The log of the server has requests to `/auth/` without what is after the question mark.
 - Reading the `Authorization` header takes linear time, so a header full of spaces cannot slow the server down.
 
 ## [0.1.0] - 2026-12-18

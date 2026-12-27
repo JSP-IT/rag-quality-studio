@@ -85,25 +85,36 @@ const schemas: Record<string, Json> = {
       app: str('The app id.', { const: 'rag-quality-studio' }),
       version: str('The app version.'),
       installationId: str('The installation id; empty for callers that are not signed in.'),
-      authRequired: bool('Whether one has to sign in: ADMIN_TOKEN or SETUP_CODE is set, or the first administrator has been made.'),
+      authRequired: bool('Whether one has to sign in: ADMIN_TOKEN, SETUP_CODE or single sign-on is set, or the first administrator has been made.'),
       authenticated: bool('Whether this caller may use the API.'),
       signIn: str(
-        'How people sign in: open (nobody does), setup (the first administrator is still to be made with the setup code), token (with ADMIN_TOKEN, until the first administrator has been made) or password.',
-        { enum: ['open', 'setup', 'token', 'password'] },
+        'How people sign in: open (nobody does), setup (the first administrator is still to be made with the setup code), token (with ADMIN_TOKEN, until the first administrator has been made) password, or sso (only single sign-on).',
+        { enum: ['open', 'setup', 'token', 'password', 'sso'] },
       ),
       person: nullable(
         obj(
-          { id: str('Stable UUID.', { format: 'uuid' }), name: str('Name.'), email: str('Email address.'), role },
-          ['id', 'name', 'email', 'role'],
+          {
+            id: str('Stable UUID.', { format: 'uuid' }),
+            name: str('Name.'),
+            email: str('Email address.'),
+            role,
+            sso: bool('Whether the person signs in with single sign-on.'),
+            hasPassword: bool('Whether the person has a password here that can be changed.'),
+          },
+          ['id', 'name', 'email', 'role', 'sso', 'hasPassword'],
           'The person who is signed in.',
         ),
       ),
       permissions: arr({ type: 'string', enum: ['read', 'work', 'audit', 'admin'] }, 'What the caller may do.'),
+      sso: nullable(obj({ providerName: nullable({ type: 'string' }) }, ['providerName'], 'Single sign-on, when it is on, with the name of the provider if one is set.')),
+      ssoAuto: bool('For the web interface: go to /auth/oidc/login without asking. True at most once a minute for one browser.'),
+      signedOut: bool('Whether this browser has just signed out.'),
+      language: str('The language that the sign-in address asked for. Told once, after single sign-on.', { enum: ['en', 'fi'] }),
       judgeEnabled: bool('Whether model-based answer evaluation can be used (JUDGE_ENABLED).'),
       secretsAvailable: bool('Whether credentials can be stored (SECRET_KEY is set).'),
       allowPrivateNetworks: bool('Whether endpoints on private networks and loopback are allowed.'),
     },
-    ['app', 'version', 'installationId', 'authRequired', 'authenticated', 'signIn', 'person', 'permissions', 'judgeEnabled', 'secretsAvailable', 'allowPrivateNetworks'],
+    ['app', 'version', 'installationId', 'authRequired', 'authenticated', 'signIn', 'person', 'permissions', 'sso', 'ssoAuto', 'signedOut', 'judgeEnabled', 'secretsAvailable', 'allowPrivateNetworks'],
     'What the web interface needs to know about this installation.',
   ),
   SessionInput: {
@@ -127,13 +138,15 @@ const schemas: Record<string, Json> = {
       name: str('Name.'),
       role,
       closed: bool('A closed account cannot sign in.'),
+      sso: bool('Signs in with single sign-on: the provider decides the name, the email address and the level at every sign-in.'),
       version: int('Version, also sent as the ETag.', { minimum: 1 }),
       createdAt: str('Created.', { format: 'date-time' }),
       updatedAt: str('Last changed.', { format: 'date-time' }),
     },
-    ['id', 'email', 'name', 'role', 'closed', 'version', 'createdAt', 'updatedAt'],
+    ['id', 'email', 'name', 'role', 'closed', 'sso', 'version', 'createdAt', 'updatedAt'],
     'A person who can sign in.',
   ),
+  SignOutResult: obj({ signOutUrl: str('Where the browser goes to sign out of single sign-on too.', { format: 'uri' }) }, ['signOutUrl'], 'Signing out of single sign-on.'),
   PasswordInput: obj({ password }, ['password'], 'A new password.'),
   OwnPasswordInput: obj({ current: str('The password that is in use now.', { maxLength: 200 }), password }, ['current', 'password'], 'A new password for oneself.'),
   AuditEntry: obj(
@@ -159,6 +172,8 @@ const schemas: Record<string, Json> = {
       trustProxy: bool('TRUST_PROXY.'),
       cookieSecure: bool('Whether the session cookie is sent over HTTPS only.'),
       adminTokenSet: bool('Whether ADMIN_TOKEN is set.'),
+      oidcIssuer: nullable({ type: 'string' }),
+      localLogin: bool('Whether people can sign in with a password (AUTH_LOCAL_LOGIN).'),
       secretKeySet: bool('Whether SECRET_KEY is set.'),
       allowPrivateNetworks: bool('ALLOW_PRIVATE_NETWORKS.'),
       endpointAllowList: arr({ type: 'string' }, 'ENDPOINT_ALLOW_LIST.'),
@@ -168,7 +183,7 @@ const schemas: Record<string, Json> = {
       auditRetentionDays: int('How long the audit log is kept, in days.'),
       sessionHours: int('How long a session lasts, in hours.'),
     },
-    ['publicUrl', 'allowedHosts', 'trustProxy', 'cookieSecure', 'adminTokenSet', 'secretKeySet', 'allowPrivateNetworks', 'endpointAllowList', 'maxTimeoutMs', 'maxResponseBytes', 'judgeEnabled', 'auditRetentionDays', 'sessionHours'],
+    ['publicUrl', 'allowedHosts', 'trustProxy', 'cookieSecure', 'adminTokenSet', 'oidcIssuer', 'localLogin', 'secretKeySet', 'allowPrivateNetworks', 'endpointAllowList', 'maxTimeoutMs', 'maxResponseBytes', 'judgeEnabled', 'auditRetentionDays', 'sessionHours'],
     'The settings of the server, which are environment variables. Values of secrets are never given.',
   ),
   ExpectedSource: obj(
@@ -606,6 +621,8 @@ interface Op {
   responseDescription?: string;
   responseHeaders?: Json;
   responseContent?: Json;
+  /** A second successful answer. */
+  also?: Record<string, Json>;
   errors?: string[];
   security?: Json[];
   /** Who may use it; the tests compare it with what the server asks. Default: `accessOf`. */
@@ -654,7 +671,7 @@ function op(o: Op): Json {
     ...(o.security ? { security: o.security } : {}),
     parameters: [...(o.params ?? []).map(p), p('AcceptLanguage'), ...(write ? [p('XRequestedWith')] : [])],
     ...(o.body ? { requestBody: { required: true, description: 'The request body.', content: content(o.body, o.bodyExample) } } : {}),
-    responses: Object.fromEntries([[status, success], ...errs.map((e) => [errorCodes[e]!, r(e)] as [string, Json]).sort((a, b) => a[0].localeCompare(b[0]))]),
+    responses: Object.fromEntries([[status, success], ...Object.entries(o.also ?? {}), ...errs.map((e) => [errorCodes[e]!, r(e)] as [string, Json]).sort((a, b) => a[0].localeCompare(b[0]))]),
   };
 }
 
@@ -705,7 +722,7 @@ export function openApiDocument(version: string): Json {
         status: '201',
         response: ref('Person'),
         responseDescription: 'Made and signed in.',
-        errors: ['BadRequest', 'Forbidden', 'Conflict', 'RateLimited'],
+        errors: ['BadRequest', 'Forbidden', 'NotFound', 'Conflict', 'RateLimited'],
       }),
     },
     '/me/password': {
@@ -718,7 +735,7 @@ export function openApiDocument(version: string): Json {
         body: ref('OwnPasswordInput'),
         status: '204',
         responseDescription: 'Changed.',
-        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict', 'RateLimited'],
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'RateLimited'],
       }),
     },
     '/people': {
@@ -733,7 +750,7 @@ export function openApiDocument(version: string): Json {
         status: '201',
         response: ref('Person'),
         responseHeaders: etag,
-        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict'],
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict'],
       }),
     },
     '/people/{id}': {
@@ -796,9 +813,19 @@ export function openApiDocument(version: string): Json {
         body: ref('SessionInput'),
         status: '204',
         responseDescription: 'Signed in.',
-        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict', 'RateLimited'],
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'RateLimited'],
       }),
-      delete: op({ id: 'deleteSession', tag: 'meta', summary: 'Sign out', description: 'Ends the session of the web interface.', security: [], status: '204', responseDescription: 'Signed out.', errors: ['Forbidden'] }),
+      delete: op({
+        id: 'deleteSession',
+        tag: 'meta',
+        summary: 'Sign out',
+        description: 'Ends the session of the web interface.',
+        security: [],
+        status: '204',
+        responseDescription: 'Signed out.',
+        also: { '200': { description: 'Signed out here. The session came from single sign-on, and the browser signs out of it at this address.', content: content(ref('SignOutResult')) } },
+        errors: ['Forbidden'],
+      }),
     },
     '/datasets': {
       get: op({
@@ -1206,7 +1233,7 @@ export function openApiDocument(version: string): Json {
       version,
       summary: 'Evaluation datasets, RAG endpoint adapters, runs, comparisons and reports.',
       description:
-        'The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. A program sends ADMIN_TOKEN as a bearer token, which gives the rights of an administrator; people sign in to the web interface. Until ADMIN_TOKEN or SETUP_CODE is set or the first administrator has been made, the API needs no credentials: keep it on localhost. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.',
+        'The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. A program sends ADMIN_TOKEN as a bearer token, which gives the rights of an administrator; people sign in to the web interface. Until ADMIN_TOKEN, SETUP_CODE or single sign-on is set or the first administrator has been made, the API needs no credentials: keep it on localhost. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.',
       license: { name: 'MIT', identifier: 'MIT' },
       contact: { name: 'RAG Quality Studio', url: 'https://github.com/JSP-IT/rag-quality-studio' },
     },
@@ -1214,7 +1241,7 @@ export function openApiDocument(version: string): Json {
     security: [{ bearer: [] }, { session: [] }, {}],
     tags: [
       { name: 'meta', description: 'This document, installation info and sessions.' },
-      { name: 'people', description: 'People and their levels, the audit log and the settings of the server.' },
+      { name: 'people', description: 'People and their levels, the audit log and the settings of the server. With only single sign-on (AUTH_LOCAL_LOGIN=false) there are no passwords, and setting them and adding people is refused with 404 local_login_off.' },
       { name: 'datasets', description: 'Evaluation datasets.' },
       { name: 'questions', description: 'Questions with expected sources.' },
       { name: 'endpoints', description: 'RAG endpoints: the REST and fixture adapters.' },

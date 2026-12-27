@@ -261,7 +261,8 @@ main:focus {
   min-height: 80vh;
 }
 
-.signin form {
+.signin form,
+.signin-sso {
   width: min(420px, 100%);
 }
 
@@ -885,6 +886,14 @@ fieldset.plain-fieldset {
 
 .account-link {
   color: var(--text);
+}
+
+.signin-sso {
+  margin-bottom: 1rem;
+}
+
+.signin-sso .button {
+  justify-content: center;
 }
 
 .signin-language {

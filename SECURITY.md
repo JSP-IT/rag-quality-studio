@@ -45,6 +45,8 @@ Of particular interest:
   person on every request. Passwords are stored as scrypt hashes; signing in is rate limited and stops for 15 minutes after
   10 wrong attempts. Every change from a browser needs the `X-Requested-With: rag-quality-studio` header, and requests for
   unknown host names are refused (DNS rebinding).
+- **Single sign-on** is optional. Then the server also connects to the OpenID Connect provider in its settings, and gets the
+  name, email address and level of those who sign in from there.
 - **Audit log:** who did what, to what and when, without passwords, credentials or the text of questions. It has names and
   network addresses, so choose `AUDIT_RETENTION_DAYS` by what you need.
 - **Outgoing requests** are checked against the SSRF guard after name resolution, for every resolved address; private,
@@ -64,9 +66,8 @@ More detail: [docs/security.md](docs/security.md).
 - Keep the default binding to localhost on a workstation. For a team, serve the studio through a reverse proxy with
   HTTPS, set `SETUP_CODE`, `PUBLIC_URL`, `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and make the first administrator.
 - Give people the lowest level that is enough, and set `ADMIN_TOKEN` only if a program needs it.
-- Keep `SECRET_KEY`, `ADMIN_TOKEN` and `SETUP_CODE` in files or a secret store (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`,
-  `SETUP_CODE_FILE`), and back up
-  the key together with the `/data` volume.
+- Keep `SECRET_KEY`, `ADMIN_TOKEN`, `SETUP_CODE` and `OIDC_CLIENT_SECRET` in files or a secret store (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`,
+  `SETUP_CODE_FILE`, `OIDC_CLIENT_SECRET_FILE`), and back up the key together with the `/data` volume.
 - Allow private networks or list hosts only for the systems you evaluate.
 - Use credentials that can only call the evaluation endpoint of the system under test.
 - Turn on model-based evaluation only where sending the dataset to that model is acceptable.
@@ -74,7 +75,7 @@ More detail: [docs/security.md](docs/security.md).
 ## Known limitations
 
 - There is one administrator token for all programs, with full access. Programs cannot have lower levels.
-- Signing in has no second factor.
+- Signing in with a password has no second factor. A provider of single sign-on can have one.
 - An operator's level covers all datasets; there are no rights for single datasets.
 - The audit log cannot be changed through the application, but whoever can write to the database file can change it.
 - A language model's score can be influenced by the text it scores, despite the prompt; it is reported as a

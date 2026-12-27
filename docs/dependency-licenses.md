@@ -15,7 +15,7 @@ The web interface has no other runtime dependencies: no component library, no ic
 
 | License | Packages | Compatible with MIT distribution |
 |---|---|---|
-| MIT | Fastify 5 and its parts (fastify, @fastify/static, @fastify/rate-limit, find-my-way, avvio, fast-json-stringify, ajv, pino, toad-cache and others), zod | Yes |
+| MIT | Fastify 5 and its parts (fastify, @fastify/static, @fastify/rate-limit, find-my-way, avvio, fast-json-stringify, ajv, pino, toad-cache and others), zod, openid-client with oauth4webapi, and jose (single sign-on) | Yes |
 | BSD-3-Clause | fast-uri, light-my-request, secure-json-parse | Yes (permissive; keep the notices) |
 | ISC | fastq, inherits, semver, setprototypeof, split2 | Yes (permissive, MIT-equivalent) |
 | BlueOak-1.0.0 | glob, minimatch, path-scurry, lru-cache, minipass, @isaacs/nonrecursive-glob-match (used by @fastify/static) | Yes (permissive) |
@@ -25,7 +25,7 @@ server needs no native add-on and the container image builds for amd64 and arm64
 a newer part of Node.js; the studio uses only its basic features (prepared statements and transactions), and every
 server test runs against it in CI.
 
-`npm run licenses` counts **82 production packages** for v0.1.0: 65 MIT, 6 BSD-3-Clause, 6 BlueOak-1.0.0 and 5 ISC.
+`npm run licenses` counts **85 production packages**: 68 MIT, 6 BSD-3-Clause, 6 BlueOak-1.0.0 and 5 ISC.
 There are no copyleft (GPL, LGPL, AGPL, MPL) or unknown licenses among the distributed dependencies.
 
 ## Development only
@@ -47,4 +47,4 @@ The container image is based on `node:24-alpine` (Node.js: MIT; Alpine Linux pac
 The favicon, the demo and all sample data were made for this project; every person, company and address in them is
 invented.
 
-Last reviewed for v0.1.0.
+Last reviewed on 2026-12-27.

@@ -34,6 +34,9 @@ npm run test:e2e
 npm run licenses
 ```
 
+After a change to single sign-on also run `npm run test:keycloak`, which signs in through a real Keycloak in Docker. Build the image
+first with `docker compose build`. CI does not run it.
+
 CI runs the same steps, plus `npm audit`, a check that the build has no inline scripts or styles, the OpenAPI lint
 with vacuum, a check that `VERSION`, the package versions, the changelog and the release notes agree, and a Docker
 smoke test.
