@@ -52,6 +52,8 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 const pathOf = (url: string) => url.split('?')[0] ?? '';
+/** Of one client address. */
+export const REQUESTS_PER_MINUTE = 1200;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 function hostnameOf(host: string | undefined): string {
@@ -162,12 +164,22 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     for (const method of [route.method].flat()) routes.push({ method, url: route.url, access });
   });
 
+  // The limit of a client address, before anything else is done for a request. Some routes have a lower limit of their own.
+  await app.register(rateLimit, {
+    max: REQUESTS_PER_MINUTE,
+    timeWindow: 60_000,
+    errorResponseBuilder: () => new HttpError(429, 'rate_limited'),
+  });
+
   app.decorateRequest('auth', null);
   app.addHook('onRequest', async (req, reply) => {
     if (!hostAllowed(config, req.headers.host, signInMode(config, people) !== 'open')) {
       if (pathOf(req.url).startsWith('/api/')) throw new HttpError(403, 'forbidden_host');
       return reply.status(403).type('text/plain; charset=utf-8').send('This host name is not allowed. Set ALLOWED_HOSTS or PUBLIC_URL.');
     }
+  });
+  // Who sends the request is checked after the limit, so that tokens cannot be tried without end, and before the body is read.
+  app.addHook('preParsing', async (req) => {
     const access = req.routeOptions.config.access;
     if (!access) return;
     req.auth = authenticate(req, config, people, sessions);
@@ -179,11 +191,6 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     authorise(access, req.auth);
   });
 
-  await app.register(rateLimit, {
-    global: false,
-    errorResponseBuilder: () => new HttpError(429, 'rate_limited'),
-  });
-
   await registerMetaRoutes(app, ctx);
   await registerPeopleRoutes(app, ctx);
   await registerDatasetRoutes(app, ctx);
@@ -192,7 +199,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   await registerAdminRoutes(app, ctx);
 
   // The container health check calls this every 30 seconds; keep it out of the request log.
-  app.get('/healthz', { logLevel: 'warn' }, async () => ({ status: 'ok' }));
+  app.get('/healthz', { logLevel: 'warn', config: { rateLimit: false } }, async () => ({ status: 'ok' }));
 
   app.all('/api/*', needs('signedIn'), async () => {
     throw new HttpError(404, 'not_found');

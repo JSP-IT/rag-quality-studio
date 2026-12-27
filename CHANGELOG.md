@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - `ADMIN_TOKEN` works as before for programs. On the sign-in page it works until the first administrator has been made.
+- One client address can send 1,200 requests a minute. The limit also counts requests that are refused.
 - Sessions are stored in the database, so restarting the server no longer signs people out.
 - An existing installation updates by itself and keeps its data. Without `ADMIN_TOKEN` it goes on working without signing in
   until the first administrator is made. What was made before the update has no maker, and only administrators can delete it.

@@ -99,7 +99,9 @@ Datasets, CSV and JSON imports, fixture documents and every endpoint response ar
   it). The HTML reports escape every value.
 - CSV exports protect cells that a spreadsheet would run as a formula.
 - Request bodies are limited in size (1 MiB; 20 MiB for dataset, question and endpoint imports; 100 MiB for an
-  installation import). Signing in, loading the demo and testing an endpoint are rate limited per client address.
+  installation import). One client address can send 1,200 requests a
+  minute, whether they are allowed or not, so tokens cannot be tried without end. Signing in, loading the demo and testing
+  an endpoint have lower limits of their own.
 
 ## Browser protection
 

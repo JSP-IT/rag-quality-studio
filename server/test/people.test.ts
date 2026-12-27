@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REQUESTS_PER_MINUTE } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDatabase } from '../src/db/database.ts';
 import { MIGRATIONS } from '../src/db/migrations.ts';
@@ -106,6 +107,16 @@ describe('signing in', () => {
     for (let i = 0; i < 10; i++) await attempt(direct.app, `203.0.113.${i}`);
     expect((await attempt(direct.app, '203.0.113.200')).statusCode).toBe(429);
     expect(direct.ctx.audit.list(1).items[0]!.address).toBe('127.0.0.1');
+  });
+
+  it('stops an address that tries tokens without end, and only that address', async () => {
+    const w = await makeApp({ adminToken: 'a-long-administrator-token', trustProxy: true });
+    const from = (address: string, token: string) =>
+      call(w.app, 'GET', '/api/v1/datasets', undefined, { authorization: `Bearer ${token}`, 'x-forwarded-for': address });
+    for (let i = 0; i < REQUESTS_PER_MINUTE; i++) if ((await from('203.0.113.5', `guess-${i}`)).statusCode !== 401) throw new Error(`Request ${i} was not refused`);
+    expect((await from('203.0.113.5', 'a-long-administrator-token')).statusCode).toBe(429);
+    expect((await from('198.51.100.7', 'a-long-administrator-token')).statusCode).toBe(200);
+    expect((await w.app.inject({ url: '/healthz', headers: { 'x-forwarded-for': '203.0.113.5' } })).statusCode).toBe(200);
   });
 
   it('changes the own password and ends the other sessions', async () => {
