@@ -23,7 +23,8 @@ Of particular interest:
   addresses or URL tricks;
 - disclosure of a stored credential through the API, logs, exports, reports or error messages;
 - cross-site scripting through dataset texts, endpoint responses, imported files or the HTML reports;
-- cross-site request forgery, DNS rebinding and ways around the administrator token or the session;
+- cross-site request forgery, DNS rebinding and ways around signing in;
+- doing or seeing something that the person's level does not allow, or changing the audit log through the application;
 - formula injection through CSV exports;
 - responses or files that make the server hang, run out of memory or crash;
 - sending a dataset to a language model without the dataset's authorisation.
@@ -38,10 +39,14 @@ Of particular interest:
 - **Credentials** for endpoints and language models are encrypted with AES-256-GCM using `SECRET_KEY`, bound to their
   record, never returned by the API (only whether one is stored), and kept out of logs, exports, reports and error
   messages.
-- **Access:** the server listens on localhost by default. With `ADMIN_TOKEN` every request needs the token (bearer)
-  or a session cookie (`HttpOnly`, `SameSite=Strict`, 12 hours, only its hash kept in memory); signing in is rate
-  limited. Every change from a browser needs the `X-Requested-With: rag-quality-studio` header, and requests for
+- **Access:** the server listens on localhost by default, and nobody signs in until the first administrator is made or
+  `SETUP_CODE` or `ADMIN_TOKEN` is set. From then on every request needs a session cookie (`HttpOnly`,
+  `SameSite=Strict`, 12 hours, only its hash is stored) or `ADMIN_TOKEN` as a bearer token. The server checks the level of the
+  person on every request. Passwords are stored as scrypt hashes; signing in is rate limited and stops for 15 minutes after
+  10 wrong attempts. Every change from a browser needs the `X-Requested-With: rag-quality-studio` header, and requests for
   unknown host names are refused (DNS rebinding).
+- **Audit log:** who did what, to what and when, without passwords, credentials or the text of questions. It has names and
+  network addresses, so choose `AUDIT_RETENTION_DAYS` by what you need.
 - **Outgoing requests** are checked against the SSRF guard after name resolution, for every resolved address; private,
   loopback, link-local, metadata, multicast and reserved addresses are refused unless an administrator allows private
   networks or lists the host or network. Redirects are not followed, and every request has a time and size limit.
@@ -57,8 +62,10 @@ More detail: [docs/security.md](docs/security.md).
 ## Deployment recommendations
 
 - Keep the default binding to localhost on a workstation. For a team, serve the studio through a reverse proxy with
-  HTTPS, set `ADMIN_TOKEN`, `PUBLIC_URL` and `COOKIE_SECURE=true`.
-- Keep `SECRET_KEY` and `ADMIN_TOKEN` in files or a secret store (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`), and back up
+  HTTPS, set `SETUP_CODE`, `PUBLIC_URL`, `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and make the first administrator.
+- Give people the lowest level that is enough, and set `ADMIN_TOKEN` only if a program needs it.
+- Keep `SECRET_KEY`, `ADMIN_TOKEN` and `SETUP_CODE` in files or a secret store (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`,
+  `SETUP_CODE_FILE`), and back up
   the key together with the `/data` volume.
 - Allow private networks or list hosts only for the systems you evaluate.
 - Use credentials that can only call the evaluation endpoint of the system under test.
@@ -66,8 +73,10 @@ More detail: [docs/security.md](docs/security.md).
 
 ## Known limitations
 
-- There are no user accounts: everyone with the administrator token has full access.
-- Sessions are kept in memory; restarting the server signs everyone out.
+- There is one administrator token for all programs, with full access. Programs cannot have lower levels.
+- Signing in has no second factor.
+- An operator's level covers all datasets; there are no rights for single datasets.
+- The audit log cannot be changed through the application, but whoever can write to the database file can change it.
 - A language model's score can be influenced by the text it scores, despite the prompt; it is reported as a
   subjective opinion and never used for the deterministic checks.
 - Exports, reports and CSV files are plain files and are not encrypted. Exports contain your datasets and the

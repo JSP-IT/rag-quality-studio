@@ -6,6 +6,29 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **People and levels.** People sign in with an email address and a password as a viewer, auditor, operator or administrator.
+  Nobody has to sign in until the first administrator is made, with a setup code that the server writes to its log or that is
+  given in `SETUP_CODE`, in the browser or through the API. Administrators add people, change levels, close accounts and give
+  new passwords; a command on the server resets a password. See [docs/people-and-levels.md](docs/people-and-levels.md).
+- An **audit log** of sign-ins, people, endpoints, credentials (never their values), datasets, runs and exports, for
+  administrators and auditors. `AUDIT_RETENTION_DAYS` sets how long it is kept.
+- **Theme choice:** light, dark or the same as the device.
+- The language and the theme can be shared with other applications under the same parent domain, when a common start page has made
+  the cookie `workbench_preferences`.
+- `TRUST_PROXY` for one reverse proxy in front, so that the limit of sign-in attempts and the audit log use the person's
+  own address.
+- API: `/setup`, `/people`, `/me/password`, `/audit` and `/settings`; `createdBy` in datasets and runs; `signIn`, `person` and
+  `permissions` in `/info`. The API description tells the level that each operation needs.
+
+### Changed
+
+- `ADMIN_TOKEN` works as before for programs. On the sign-in page it works until the first administrator has been made.
+- Sessions are stored in the database, so restarting the server no longer signs people out.
+- An existing installation updates by itself and keeps its data. Without `ADMIN_TOKEN` it goes on working without signing in
+  until the first administrator is made. What was made before the update has no maker, and only administrators can delete it.
+
 ### Security
 
 - Reading the `Authorization` header takes linear time, so a header full of spaces cannot slow the server down.
