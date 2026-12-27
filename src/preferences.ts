@@ -1,7 +1,7 @@
 // The language and the colour theme. They are this application's own choices, kept in the browser. When the start page
 // of a workbench has set a cookie for the common domain, its choices win, and the switches here write it back, so that
 // one choice holds in every application there. This application never creates the cookie (docs/people-and-levels.md).
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from './api';
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -100,14 +100,15 @@ export function usePreferences(): Preferences {
 
   // A choice made in another application comes into use when the person returns here. Only a changed cookie counts, so
   // that a choice made here holds also where the cookie cannot be written.
+  const seen = useRef<Shared | null>(null);
   useEffect(() => {
-    let seen = readShared();
+    seen.current = readShared();
     const look = () => {
       if (document.visibilityState === 'hidden') return;
       const now = readShared();
-      if (now.language && now.language !== seen.language) setLanguageState(now.language);
-      if (now.theme && now.theme !== seen.theme) setThemeState(now.theme);
-      seen = now;
+      if (now.language && now.language !== seen.current?.language) setLanguageState(now.language);
+      if (now.theme && now.theme !== seen.current?.theme) setThemeState(now.theme);
+      seen.current = now;
     };
     window.addEventListener('focus', look);
     document.addEventListener('visibilitychange', look);
@@ -120,11 +121,13 @@ export function usePreferences(): Preferences {
   const setLanguage = useCallback((value: Language) => {
     store(LANGUAGE_KEY, value);
     writeShared('language', value);
+    seen.current = readShared();
     setLanguageState(value);
   }, []);
   const setTheme = useCallback((value: Theme) => {
     store(THEME_KEY, value);
     writeShared('theme', value);
+    seen.current = readShared();
     setThemeState(value);
   }, []);
   return useMemo(() => ({ language, theme, setLanguage, setTheme }), [language, theme, setLanguage, setTheme]);

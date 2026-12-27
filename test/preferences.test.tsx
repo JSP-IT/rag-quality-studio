@@ -105,4 +105,17 @@ describe('with the shared cookie', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(screen.getByLabelText('Nimi')).toHaveValue('Half a na');
   });
+
+  it('a choice made here can be taken back elsewhere', async () => {
+    share('language=en&theme=dark&domain=workbench.localhost');
+    await open();
+    fireEvent.change(await screen.findByLabelText('Theme'), { target: { value: 'light' } });
+    fireEvent.change(document.getElementById('language')!, { target: { value: 'fi' } });
+    comeBack();
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    share('language=en&theme=dark&domain=workbench.localhost');
+    comeBack();
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
+  });
 });
