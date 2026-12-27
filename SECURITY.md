@@ -65,7 +65,8 @@ More detail: [docs/security.md](docs/security.md).
 
 - Keep the default binding to localhost on a workstation. For a team, serve the studio through a reverse proxy with
   HTTPS, set `SETUP_CODE`, `PUBLIC_URL`, `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and make the first administrator.
-- Give people the lowest level that is enough, and set `ADMIN_TOKEN` only if a program needs it.
+- Give people the lowest level that is enough, and programs tokens of their own.
+  Set `ADMIN_TOKEN` only if a program must have the rights of an administrator.
 - Keep `SECRET_KEY`, `ADMIN_TOKEN`, `SETUP_CODE` and `OIDC_CLIENT_SECRET` in files or a secret store (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`,
   `SETUP_CODE_FILE`, `OIDC_CLIENT_SECRET_FILE`), and back up the key together with the `/data` volume.
 - Allow private networks or list hosts only for the systems you evaluate.
@@ -74,7 +75,7 @@ More detail: [docs/security.md](docs/security.md).
 
 ## Known limitations
 
-- There is one administrator token for all programs, with full access. Programs cannot have lower levels.
+- `ADMIN_TOKEN` has full access and does not expire. Tokens of programs have a lower level and an expiry.
 - Signing in with a password has no second factor. A provider of single sign-on can have one.
 - An operator's level covers all datasets; there are no rights for single datasets.
 - The audit log cannot be changed through the application, but whoever can write to the database file can change it.

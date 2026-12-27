@@ -227,6 +227,9 @@ administrators add the others.
 The whole table, a forgotten password, the audit log, updating from version 0.1 and sharing the language and the theme with
 other applications: [docs/people-and-levels.md](docs/people-and-levels.md).
 
+**Programs** use the API with tokens of their own, which have a level, an expiry and a name in the audit log
+([Tokens of programs](docs/people-and-levels.md#tokens-of-programs)).
+
 **Single sign-on** with an OpenID Connect provider, such as Keycloak, is optional. The provider then decides who gets in and with
 which level, beside the passwords or instead of them: [docs/single-sign-on.md](docs/single-sign-on.md).
 
@@ -240,7 +243,7 @@ All settings are environment variables. Secrets can also come from a file (`NAME
 | `PORT` | `8080` | Port |
 | `DATABASE_PATH` | `.local/rag-quality-studio.db` in the working directory (`server/` with the npm scripts); `/data/rag-quality-studio.db` when `NODE_ENV=production` | The SQLite file (`:memory:` for tests) |
 | `SECRET_KEY` / `SECRET_KEY_FILE` | none | 32 bytes as base64 (`openssl rand -base64 32`) or 64 hex characters. Encrypts stored credentials; without it credentials cannot be stored |
-| `ADMIN_TOKEN` / `ADMIN_TOKEN_FILE` | none | At least 16 characters. A bearer token for programs with the rights of an administrator. When set, everybody signs in; people use the token itself until the first administrator has been made |
+| `ADMIN_TOKEN` / `ADMIN_TOKEN_FILE` | none | At least 16 characters. A bearer token with the rights of an administrator. For programs, [tokens of their own](docs/people-and-levels.md#tokens-of-programs) are better. When set, everybody signs in; people use the token itself until the first administrator has been made |
 | `SETUP_CODE` / `SETUP_CODE_FILE` | made at start and written to the log | At least 8 characters. The code for making the first administrator. When set, everybody signs in from the first start, and the code is not logged |
 | `AUDIT_RETENTION_DAYS` | `365` | How long the audit log is kept, 1–3650 days |
 | `TRUST_PROXY` | `false` | `true` when exactly one reverse proxy is in front: the limit of sign-in attempts and the audit log then use the person's own address |
@@ -290,15 +293,17 @@ The web interface uses the same REST API that scripts and CI pipelines can use, 
 | `/comparisons`, `/comparisons/report` | Baseline versus candidate |
 | `/judges`, `/judges/{id}`, `/judges/{id}/secret` | Language models for the optional evaluation |
 | `/people`, `/people/{id}`, `/people/{id}/password`, `/me/password` | People, levels and passwords |
+| `/tokens`, `/tokens/{id}` | Tokens of programs |
 | `/audit`, `/settings` | The audit log and the server settings, without secrets |
 | `/demo`, `/export`, `/import`, `/info`, `/setup`, `/session` | Demo, backup, server information, the first administrator, sign-in |
 
-For example, a CI job can start a run and fail when it regresses:
+For example, a CI job with an operator's token can start a run and fail when it regresses. With the `Idempotency-Key` the job can be
+repeated without starting a second run:
 
 ```bash
-curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+curl -fsS -H "Authorization: Bearer $RQS_TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: nightly-$BUILD_ID" \
   -d '{"datasetId":"…","endpointId":"…","label":"nightly"}' https://rag-quality.example.com/api/v1/runs
-curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" \
+curl -fsS -H "Authorization: Bearer $RQS_TOKEN" \
   "https://rag-quality.example.com/api/v1/comparisons?baseline=…&candidate=…" | jq '.counts.regressed'
 ```
 
@@ -307,8 +312,8 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" \
 RAG Quality Studio adopts areas 1, 2, 3, 4, 7, 8, 9 and 10 of the
 [JSP-IT application interoperability standard](https://github.com/JSP-IT-Solutions-Group/.github/blob/main/docs/interoperability/README.md),
 version **1.0.0**. It sends **no events or webhooks** (area 5)
-and does not accept an `Idempotency-Key` (area 6): loading the demo again replaces it and imports are all or nothing,
-so those can be repeated safely, but creating a record twice creates two.
+and accepts an `Idempotency-Key` (area 6) only for starting a run: loading the demo again replaces it and imports are all or
+nothing, so those can be repeated safely, but creating another record twice creates two.
 
 | Area | In RAG Quality Studio | Tests |
 |---|---|---|
@@ -319,7 +324,7 @@ so those can be repeated safely, but creating a record twice creates two.
 | 7. Data import and export | Versioned envelopes (`format`, `formatVersion`, `app`, `appVersion`) for datasets, fixtures, the installation export and reports; newer versions and unknown formats refused; checked completely before writing; CSV in each language's convention with formula protection ([docs/export-formats.md](docs/export-formats.md)) | `server/test/api.test.ts`: *exports and imports datasets as JSON and CSV*, *round-trips the whole installation and refuses a non-empty target*; `server/test/samples.test.ts` |
 | 8. Finnish and English | Every page, message, error, CSV heading and report in both languages; `lang` follows the choice; numbers and dates with `Intl` | `test/i18n.test.ts` (the same keys and placeholders, also in the report texts); `e2e`: *works in Finnish* and the accessibility checks in both languages |
 | 9. Accessibility and user interface | WCAG 2.2 AA as the target, in light and dark; keyboard operation, skip link, labelled controls, status messages for screen readers; regressions marked in words, not only colour | `e2e`: *has no accessibility violations* (axe-core, WCAG 2.0/2.1 A and AA and 2.2 AA, on every page in both themes and languages), *the HTML reports have no accessibility violations*, *works with the keyboard* |
-| 10. Security, privacy and tenant isolation | One team per installation; localhost by default; people with four levels and an audit log, an administrator token for programs, `HttpOnly` `SameSite=Strict` sessions, CSRF header, host check; encrypted, write-only credentials; SSRF guard at connect time; limits; strict CSP; untrusted input validated and escaped; datasets sent only to the chosen endpoint, and to a model only with explicit authorisation | `server/test/security.test.ts`, `server/test/transport.test.ts`; `server/test/api.test.ts`: *never returns, logs or exports a stored credential*, *refuses changes without the CSRF header and unknown host names*, *requires the admin token when it is set*; `server/test/people.test.ts`: *gives … exactly its own rights* (every endpoint for every level); `e2e`: untrusted text stays text in the page and the HTML report |
+| 10. Security, privacy and tenant isolation | One team per installation; localhost by default; people with four levels and an audit log, tokens of programs with a level and an expiry, `HttpOnly` `SameSite=Strict` sessions, CSRF header, host check; encrypted, write-only credentials; SSRF guard at connect time; limits; strict CSP; untrusted input validated and escaped; datasets sent only to the chosen endpoint, and to a model only with explicit authorisation | `server/test/security.test.ts`, `server/test/transport.test.ts`; `server/test/api.test.ts`: *never returns, logs or exports a stored credential*, *refuses changes without the CSRF header and unknown host names*, *requires the admin token when it is set*; `server/test/people.test.ts`: *gives … exactly its own rights* (every endpoint for every level, as a person and as a program); `server/test/tokens.test.ts`; `e2e`: untrusted text stays text in the page and the HTML report |
 
 The automated accessibility check is not an audit.
 

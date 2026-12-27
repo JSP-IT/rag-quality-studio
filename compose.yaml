@@ -7,7 +7,8 @@
 #   SECRET_KEY              32 bytes as base64 (openssl rand -base64 32); needed to store endpoint credentials
 #   SETUP_CODE              at least 8 characters; everybody signs in, and the first administrator is made with this code.
 #                           Needed (or ADMIN_TOKEN) as soon as anyone but you can reach the app
-#   ADMIN_TOKEN             at least 16 characters; a bearer token for programs, with the rights of an administrator
+#   ADMIN_TOKEN             at least 16 characters; a bearer token with the rights of an administrator. For programs,
+#                           tokens of their own are better (docs/people-and-levels.md)
 #   TRUST_PROXY             true when exactly one reverse proxy is in front of the app
 #   AUDIT_RETENTION_DAYS    how long the audit log is kept (365)
 #   OIDC_ISSUER             single sign-on, with OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and PUBLIC_URL (docs/single-sign-on.md)

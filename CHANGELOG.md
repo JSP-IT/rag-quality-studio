@@ -17,6 +17,10 @@ All notable changes to this project are documented in this file. The format is b
 - **Single sign-on** with an OpenID Connect provider, such as Keycloak, beside the passwords or instead of them. The provider
   decides the levels, signing out ends the session at both, and the provider can end the sessions here. Off by default. See
   [docs/single-sign-on.md](docs/single-sign-on.md).
+- **Tokens of programs** with a level (viewer, auditor or operator), an expiry of at most a year and a name in the audit log. They are
+  shown once and can be revoked. They are recommended instead of `ADMIN_TOKEN`. See
+  [docs/people-and-levels.md](docs/people-and-levels.md#tokens-of-programs).
+- `Idempotency-Key` for `POST /runs`: a request that is sent again does not start a second run.
 - **Theme choice:** light, dark or the same as the device.
 - The language and the theme can be shared with other applications under the same parent domain, when a common start page has made
   the cookie `workbench_preferences`.
@@ -36,6 +40,9 @@ All notable changes to this project are documented in this file. The format is b
 ### Security
 
 - The log of the server has requests to `/auth/` without what is after the question mark.
+- Only administrators see the query string and the user part in the addresses of endpoints and language models, because they may
+  hold a key. Reports never have them.
+- A bearer token that is not valid is refused with 401 also where nobody signs in. Earlier it was ignored there.
 - Reading the `Authorization` header takes linear time, so a header full of spaces cannot slow the server down.
 
 ## [0.1.0] - 2026-12-18
