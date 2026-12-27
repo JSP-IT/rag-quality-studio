@@ -48,6 +48,10 @@ All notable changes to this project are documented in this file. The format is b
 - A bearer token that is not valid is refused with 401 also where nobody signs in. Earlier it was ignored there.
 - Reading the `Authorization` header takes linear time, so a header full of spaces cannot slow the server down.
 
+### Fixed
+
+- On a phone, tables with buttons and long addresses in the settings no longer make the page wider than the screen.
+
 ## [0.1.0] - 2026-12-18
 
 First release of RAG Quality Studio: self-hosted evaluation of retrieval quality and citation behaviour in existing

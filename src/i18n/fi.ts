@@ -382,7 +382,7 @@ export const fi: Record<MessageKey, string> = {
   'test.title': 'Testaa päätepistettä',
   'test.intro': 'Lähettää yhden kysymyksen tallennetuilla asetuksilla ja näyttää, mitä arviointi lukisi vastauksesta.',
   'test.question': 'Kysymys',
-  'test.defaultQuestion': 'Mitä käsikirja sanoo matkojen hyväksynnästä?',
+  'test.defaultQuestion': 'Miten matka hyväksytään?',
   'test.ref': 'Kysymyksen viite',
   'test.refHint': 'Tallennetut vastaukset yhdistetään viitteellä.',
   'test.run': 'Lähetä testikysymys',

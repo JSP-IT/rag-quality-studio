@@ -380,7 +380,7 @@ export const en = {
   'test.title': 'Test the endpoint',
   'test.intro': 'Sends one question with the saved settings and shows what the evaluation would read from the response.',
   'test.question': 'Question',
-  'test.defaultQuestion': 'What does the handbook say about travel approvals?',
+  'test.defaultQuestion': 'How is a trip approved?',
   'test.ref': 'Question ref',
   'test.refHint': 'Fixtures match by ref.',
   'test.run': 'Send test question',
