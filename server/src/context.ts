@@ -4,7 +4,9 @@ import type { Config } from './config.ts';
 import type { Transport } from './adapters/transport.ts';
 import type { Language } from './domain/types.ts';
 import { HttpError, languageOf } from './http.ts';
-import type { Sessions } from './security/sessions.ts';
+import { SESSION_COOKIE, SESSION_HOURS, type Sessions } from './security/sessions.ts';
+import type { Audit, Target } from './services/audit.ts';
+import type { People } from './services/people.ts';
 import type { Runner } from './services/runner.ts';
 import { DEFAULT_LIMIT, MAX_LIMIT, type Store } from './services/store.ts';
 
@@ -15,7 +17,20 @@ export interface AppContext {
   runner: Runner;
   transport: Transport;
   sessions: Sessions;
+  people: People;
+  audit: Audit;
+  /** What makes the first administrator, besides the administrator token; null when only the token does. */
+  setupCode: string | null;
+  /** Does a change and writes it to the audit log: both, or neither when one of them fails. */
+  record: <T>(req: FastifyRequest, action: string, work: () => T, target: (result: T) => Target) => T;
   appVersion: string;
+}
+
+/** Sends the session cookie; null removes it. */
+export function attachSession(reply: FastifyReply, config: Config, token: string | null): void {
+  const maxAge = token === null ? 0 : SESSION_HOURS * 3600;
+  const parts = [`${SESSION_COOKIE}=${token ?? ''}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(config.cookieSecure ? ['Secure'] : [])];
+  reply.header('Set-Cookie', parts.join('; '));
 }
 
 export function body<T>(schema: z.ZodType<T>, value: unknown): T {

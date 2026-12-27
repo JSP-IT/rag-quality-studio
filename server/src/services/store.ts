@@ -48,7 +48,7 @@ type Row = Record<string, unknown>;
 const json = <T>(v: unknown, fallback: T): T => (typeof v === 'string' ? (JSON.parse(v) as T) : fallback);
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
-function checkVersion(current: number, ifMatch: number | undefined): void {
+export function checkVersion(current: number, ifMatch: number | undefined): void {
   if (ifMatch !== undefined && ifMatch !== current) throw new HttpError(412, 'version_mismatch');
 }
 
@@ -56,8 +56,31 @@ function isUniqueViolation(err: unknown): boolean {
   return err instanceof Error && /UNIQUE constraint failed/.test(err.message);
 }
 
+function pageOf<T>(rows: Row[], limit: number, map: (r: Row) => T, cursorOf: (r: Row) => (string | number)[]): Page<T> {
+  const more = rows.length > limit;
+  const slice = more ? rows.slice(0, limit) : rows;
+  return { items: slice.map(map), nextCursor: more ? encodeCursor(cursorOf(slice[slice.length - 1]!)) : null };
+}
+
+/** Newest first, by (created_at, id). */
+export function listNewest<T>(db: Db, table: string, map: (r: Row) => T, limit: number, cursor: string | undefined, where = '', params: (string | number)[] = []): Page<T> {
+  const c = decodeCursor(cursor, 2);
+  const conditions: string[] = [];
+  const args: (string | number)[] = [...params];
+  if (where) conditions.push(where);
+  if (c) {
+    conditions.push('(created_at < ? OR (created_at = ? AND id < ?))');
+    args.push(c[0]!, c[0]!, c[1]!);
+  }
+  const sql = `SELECT * FROM ${table} ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT ?`;
+  const rows = db.prepare(sql).all(...args, limit + 1) as Row[];
+  return pageOf(rows, limit, map, (r) => [String(r.created_at), String(r.id)]);
+}
+
 export interface CreateOptions {
   id?: string;
+  /** The person who makes it, for deleting own work. */
+  createdBy?: string | null;
   demo?: boolean;
   createdAt?: string;
 }
@@ -85,27 +108,6 @@ export class Store {
     return String((this.db.prepare('SELECT id FROM installation LIMIT 1').get() as Row).id);
   }
 
-  #page<T>(rows: Row[], limit: number, map: (r: Row) => T, cursorOf: (r: Row) => (string | number)[]): Page<T> {
-    const more = rows.length > limit;
-    const slice = more ? rows.slice(0, limit) : rows;
-    return { items: slice.map(map), nextCursor: more ? encodeCursor(cursorOf(slice[slice.length - 1]!)) : null };
-  }
-
-  /** Newest first, by (created_at, id). */
-  #listNewest(table: string, map: (r: Row) => unknown, limit: number, cursor: string | undefined, where = '', params: (string | number)[] = []) {
-    const c = decodeCursor(cursor, 2);
-    const conditions: string[] = [];
-    const args: (string | number)[] = [...params];
-    if (where) conditions.push(where);
-    if (c) {
-      conditions.push('(created_at < ? OR (created_at = ? AND id < ?))');
-      args.push(c[0]!, c[0]!, c[1]!);
-    }
-    const sql = `SELECT * FROM ${table} ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT ?`;
-    const rows = this.db.prepare(sql).all(...args, limit + 1) as Row[];
-    return this.#page(rows, limit, map, (r) => [String(r.created_at), String(r.id)]);
-  }
-
   // Datasets -------------------------------------------------------------------------------------------------------
 
   #dataset = (r: Row): Dataset => ({
@@ -117,6 +119,7 @@ export class Store {
     judgeAuthorised: r.judge_authorised === 1,
     judgeAuthorisedAt: str(r.judge_authorised_at),
     demo: r.demo === 1,
+    createdBy: str(r.created_by),
     questionCount: Number((this.db.prepare('SELECT COUNT(*) AS n FROM questions WHERE dataset_id = ?').get(String(r.id)) as Row).n),
     version: Number(r.version),
     createdAt: String(r.created_at),
@@ -124,7 +127,7 @@ export class Store {
   });
 
   listDatasets(limit: number, cursor?: string): Page<Dataset> {
-    return this.#listNewest('datasets', this.#dataset, limit, cursor) as Page<Dataset>;
+    return listNewest(this.db, 'datasets', this.#dataset, limit, cursor);
   }
 
   allDatasets(): Dataset[] {
@@ -147,10 +150,10 @@ export class Store {
     const now = opts.createdAt ?? this.now();
     this.db
       .prepare(
-        `INSERT INTO datasets (id, name, description, language, source_id_pattern, judge_authorised, judge_authorised_at, demo, version, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        `INSERT INTO datasets (id, name, description, language, source_id_pattern, judge_authorised, judge_authorised_at, demo, created_by, version, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
       )
-      .run(id, input.name, input.description, input.language, input.sourceIdPattern, input.judgeAuthorised ? 1 : 0, input.judgeAuthorised ? now : null, opts.demo ? 1 : 0, now, now);
+      .run(id, input.name, input.description, input.language, input.sourceIdPattern, input.judgeAuthorised ? 1 : 0, input.judgeAuthorised ? now : null, opts.demo ? 1 : 0, opts.createdBy ?? null, now, now);
     return this.requireDataset(id);
   }
 
@@ -178,6 +181,11 @@ export class Store {
       if (Number(active.n) > 0) throw new HttpError(409, 'run_active');
       this.db.prepare('DELETE FROM datasets WHERE id = ?').run(id);
     });
+  }
+
+  /** Whether a run of the dataset was started by someone else. */
+  hasRunsOfOthers(datasetId: string, personId: string): boolean {
+    return this.db.prepare('SELECT 1 FROM runs WHERE dataset_id = ? AND created_by IS NOT ? LIMIT 1').get(datasetId, personId) !== undefined;
   }
 
   #touchDataset(id: string): void {
@@ -211,7 +219,7 @@ export class Store {
             .all(datasetId, c[0]!, c[0]!, c[1]!, limit + 1)
         : this.db.prepare('SELECT * FROM questions WHERE dataset_id = ? ORDER BY position, id LIMIT ?').all(datasetId, limit + 1)
     ) as Row[];
-    return this.#page(rows, limit, this.#question, (r) => [Number(r.position), String(r.id)]);
+    return pageOf(rows, limit, this.#question, (r) => [Number(r.position), String(r.id)]);
   }
 
   allQuestions(datasetId: string): Question[] {
@@ -302,7 +310,7 @@ export class Store {
   });
 
   listEndpoints(limit: number, cursor?: string): Page<Endpoint> {
-    return this.#listNewest('endpoints', this.#endpoint, limit, cursor) as Page<Endpoint>;
+    return listNewest(this.db, 'endpoints', this.#endpoint, limit, cursor);
   }
 
   allEndpoints(): Endpoint[] {
@@ -395,7 +403,7 @@ export class Store {
   });
 
   listJudges(limit: number, cursor?: string): Page<Judge> {
-    return this.#listNewest('judges', this.#judge, limit, cursor) as Page<Judge>;
+    return listNewest(this.db, 'judges', this.#judge, limit, cursor);
   }
 
   allJudges(): Judge[] {
@@ -471,6 +479,7 @@ export class Store {
       summary: json<RunSummary | null>(r.summary, null),
       error: str(r.error),
       demo: r.demo === 1,
+      createdBy: str(r.created_by),
       createdAt: String(r.created_at),
       startedAt: str(r.started_at),
       finishedAt: str(r.finished_at),
@@ -478,9 +487,7 @@ export class Store {
   };
 
   listRuns(limit: number, cursor?: string, datasetId?: string): Page<Run> {
-    return (datasetId
-      ? this.#listNewest('runs', this.#run, limit, cursor, 'dataset_id = ?', [datasetId])
-      : this.#listNewest('runs', this.#run, limit, cursor)) as Page<Run>;
+    return datasetId ? listNewest(this.db, 'runs', this.#run, limit, cursor, 'dataset_id = ?', [datasetId]) : listNewest(this.db, 'runs', this.#run, limit, cursor);
   }
 
   allRuns(): Run[] {
@@ -513,6 +520,7 @@ export class Store {
     demo?: boolean;
     id?: string;
     createdAt?: string;
+    createdBy?: string | null;
   }): Run {
     const { dataset, endpoint, judge, input, questions } = args;
     const id = args.id ?? randomUUID();
@@ -527,8 +535,8 @@ export class Store {
       this.db
         .prepare(
           `INSERT INTO runs (id, dataset_id, dataset_name, endpoint_id, endpoint_snapshot, judge_id, judge_name, judge_model, label, status, k_values,
-           concurrency, summary, error, demo, created_at, started_at, finished_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, NULL, NULL, ?, ?, NULL, NULL)`,
+           concurrency, summary, error, demo, created_by, created_at, started_at, finished_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL)`,
         )
         .run(
           id,
@@ -543,6 +551,7 @@ export class Store {
           JSON.stringify(input.kValues),
           input.concurrency,
           args.demo ? 1 : 0,
+          args.createdBy ?? null,
           now,
         );
       const insert = this.db.prepare(
@@ -597,7 +606,7 @@ export class Store {
             .all(runId, c[0]!, c[0]!, c[1]!, limit + 1)
         : this.db.prepare('SELECT * FROM run_results WHERE run_id = ? ORDER BY position, id LIMIT ?').all(runId, limit + 1)
     ) as Row[];
-    return this.#page(rows, limit, this.#result, (r) => [Number(r.position), String(r.id)]);
+    return pageOf(rows, limit, this.#result, (r) => [Number(r.position), String(r.id)]);
   }
 
   saveResult(r: RunResult): void {

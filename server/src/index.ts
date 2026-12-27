@@ -2,6 +2,7 @@
 import { buildApp } from './app.ts';
 import { APP_NAME, APP_VERSION, loadConfig, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/database.ts';
+import { signInMode } from './security/access.ts';
 
 let config: Config;
 try {
@@ -20,24 +21,28 @@ try {
   process.exit(1);
 }
 
-const { app } = await buildApp({ config, db, logger: { level: config.logLevel } });
+const { app, ctx } = await buildApp({ config, db, logger: { level: config.logLevel } });
 app.log.info(
   {
     version: APP_VERSION,
     database: config.databasePath,
     credentials: config.secretKey ? 'encrypted with SECRET_KEY' : 'cannot be stored (no SECRET_KEY)',
-    adminToken: config.adminToken ? 'required' : 'not set',
+    signIn: signInMode(config, ctx.people),
+    adminToken: config.adminToken ? 'set' : 'not set',
     privateNetworks: config.allowPrivateNetworks ? 'allowed' : 'refused',
     judge: config.judgeEnabled ? 'enabled' : 'off',
   },
   `${APP_NAME} starting`,
 );
-if (!config.adminToken && config.host !== '127.0.0.1' && config.host !== 'localhost' && config.host !== '::1') {
-  app.log.warn('Listening beyond localhost without ADMIN_TOKEN: put the app behind a reverse proxy with authentication, or set ADMIN_TOKEN');
+const local = ['127.0.0.1', 'localhost', '::1'].includes(config.host);
+if (!local && signInMode(config, ctx.people) === 'open') {
+  app.log.warn('Listening beyond localhost, and nobody has to sign in: make the first administrator, or set ADMIN_TOKEN or SETUP_CODE');
 }
+const prune = setInterval(() => ctx.audit.prune(config.auditRetentionDays), 3600_000);
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
+  clearInterval(prune);
   await app.close();
   db.close();
   process.exit(0);
@@ -46,3 +51,7 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 await app.listen({ host: config.host, port: config.port });
+// A code that was given in SETUP_CODE is known already and is not written anywhere.
+if (!config.setupCode && ctx.setupCode && !ctx.people.any()) {
+  console.log(`\nTo start signing in, make the first administrator under People with this setup code: ${ctx.setupCode}\n`);
+}

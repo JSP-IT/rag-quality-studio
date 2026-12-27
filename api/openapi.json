@@ -4,7 +4,7 @@
     "title": "RAG Quality Studio API",
     "version": "0.1.0",
     "summary": "Evaluation datasets, RAG endpoint adapters, runs, comparisons and reports.",
-    "description": "The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. Without ADMIN_TOKEN the API needs no credentials (bind it to localhost or put it behind an authenticating proxy); with ADMIN_TOKEN send it as a bearer token. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.",
+    "description": "The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. A program sends ADMIN_TOKEN as a bearer token, which gives the rights of an administrator; people sign in to the web interface. Until ADMIN_TOKEN or SETUP_CODE is set or the first administrator has been made, the API needs no credentials: keep it on localhost. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -33,6 +33,10 @@
     {
       "name": "meta",
       "description": "This document, installation info and sessions."
+    },
+    {
+      "name": "people",
+      "description": "People and their levels, the audit log and the settings of the server."
     },
     {
       "name": "datasets",
@@ -71,7 +75,8 @@
         ],
         "operationId": "getOpenApi",
         "summary": "This document",
-        "description": "The OpenAPI 3.1 description of this API. Needs no token.",
+        "description": "The OpenAPI 3.1 description of this API. Needs no signing in.",
+        "x-access": "public",
         "security": [],
         "parameters": [
           {
@@ -99,7 +104,8 @@
         ],
         "operationId": "getInfo",
         "summary": "Installation info",
-        "description": "Version, settings that change the interface, and whether the caller is signed in. Needs no token.",
+        "description": "Version, settings that change the interface, who is signed in and what they may do. Needs no signing in.",
+        "x-access": "public",
         "security": [],
         "parameters": [
           {
@@ -120,6 +126,484 @@
         }
       }
     },
+    "/setup": {
+      "post": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "postSetup",
+        "summary": "Make the first administrator",
+        "description": "Needs the setup code (SETUP_CODE, or the one that the server wrote to its log), or the administrator token as a bearer token or a session. Signs the new administrator in. From then on everybody signs in. Refused with 409 already_set_up afterwards. 10 requests a minute.",
+        "x-access": "public",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "The first administrator",
+                  "value": {
+                    "code": "given-in-SETUP_CODE",
+                    "name": "Aino Example",
+                    "email": "aino@example.com",
+                    "password": "a long password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made and signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/me/password": {
+      "put": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "putOwnPassword",
+        "summary": "Change the own password",
+        "description": "Needs the present password (400 current_password). Ends the other sessions of the person. Level: any.",
+        "x-access": "signedIn",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnPasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/people": {
+      "get": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "listPeople",
+        "summary": "List people",
+        "description": "Newest first, closed accounts too. Level: auditor or administrator.",
+        "x-access": "audit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "createPerson",
+        "summary": "Add a person",
+        "description": "Nothing is sent by email: give the password to the person yourself. The first administrator is made with POST /setup (409 setup_required). Level: administrator.",
+        "x-access": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPersonInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "An auditor",
+                  "value": {
+                    "name": "Eero Example",
+                    "email": "eero@example.com",
+                    "role": "auditor",
+                    "password": "a long password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/people/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "getPerson",
+        "summary": "Get a person",
+        "description": "One person. Level: auditor or administrator.",
+        "x-access": "audit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "updatePerson",
+        "summary": "Change a person",
+        "description": "Name, email address, level, and closing or opening the account; all of it takes effect at once. The last administrator who can sign in cannot be closed or given another level (409 last_admin). Level: administrator.",
+        "x-access": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      }
+    },
+    "/people/{id}/password": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "put": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "putPersonPassword",
+        "summary": "Give a person a new password",
+        "description": "Ends the sessions of the person. Level: administrator.",
+        "x-access": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "listAudit",
+        "summary": "The audit log",
+        "description": "Who did what, to what and when, newest first. Entries cannot be changed; those older than AUDIT_RETENTION_DAYS are removed. Level: auditor or administrator.",
+        "x-access": "audit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEntryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "getSettings",
+        "summary": "Settings of the server",
+        "description": "What the environment variables say, without the values of secrets. Level: auditor or administrator.",
+        "x-access": "audit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/session": {
       "post": {
         "tags": [
@@ -127,7 +611,8 @@
         ],
         "operationId": "postSession",
         "summary": "Sign in",
-        "description": "Starts a session of the web interface with the admin token (an HttpOnly, SameSite=Strict cookie). 10 requests a minute.",
+        "description": "Starts a session of the web interface (an HttpOnly, SameSite=Strict cookie, 12 hours). After the first administrator has been made, ADMIN_TOKEN is only for programs, as a bearer token, and is refused here (409 token_for_programs). 10 requests a minute, and at most 10 wrong attempts in 15 minutes.",
+        "x-access": "public",
         "security": [],
         "parameters": [
           {
@@ -161,6 +646,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -173,6 +661,7 @@
         "operationId": "deleteSession",
         "summary": "Sign out",
         "description": "Ends the session of the web interface.",
+        "x-access": "public",
         "security": [],
         "parameters": [
           {
@@ -199,7 +688,8 @@
         ],
         "operationId": "listDatasets",
         "summary": "List datasets",
-        "description": "Newest first.",
+        "description": "Newest first. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -233,6 +723,7 @@
                           "judgeAuthorised": false,
                           "judgeAuthorisedAt": null,
                           "demo": false,
+                          "createdBy": null,
                           "questionCount": 12,
                           "version": 3,
                           "createdAt": "2026-12-18T09:00:00.000Z",
@@ -263,7 +754,8 @@
         ],
         "operationId": "createDataset",
         "summary": "Create a dataset",
-        "description": "The authorisation to send content to a model (judgeAuthorised) is off unless given here.",
+        "description": "The authorisation to send content to a model (judgeAuthorised) is off unless given here. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -312,6 +804,7 @@
                       "judgeAuthorised": false,
                       "judgeAuthorisedAt": null,
                       "demo": false,
+                      "createdBy": null,
                       "questionCount": 0,
                       "version": 1,
                       "createdAt": "2026-12-18T09:00:00.000Z",
@@ -349,7 +842,8 @@
         ],
         "operationId": "importDataset",
         "summary": "Import a dataset document",
-        "description": "Creates a new dataset with new ids from a rag-quality-studio-dataset document. A newer formatVersion is refused; nothing is written on an invalid document.",
+        "description": "Creates a new dataset with new ids from a rag-quality-studio-dataset document. A newer formatVersion is refused; nothing is written on an invalid document. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -415,7 +909,8 @@
         ],
         "operationId": "getDataset",
         "summary": "Get a dataset",
-        "description": "One dataset.",
+        "description": "One dataset. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -454,7 +949,8 @@
         ],
         "operationId": "updateDataset",
         "summary": "Replace a dataset",
-        "description": "Replaces the dataset settings. Send If-Match to refuse a change based on an older version.",
+        "description": "Replaces the dataset settings. Send If-Match to refuse a change based on an older version. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -519,7 +1015,8 @@
         ],
         "operationId": "deleteDataset",
         "summary": "Delete a dataset",
-        "description": "Deletes the dataset, its questions and its runs. Refused while a run of it is in progress.",
+        "description": "Deletes the dataset, its questions and its runs. Refused while a run of it is in progress. An operator can delete only a dataset that is their own and has no runs of others (403 not_own_work). Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -565,7 +1062,8 @@
         ],
         "operationId": "exportDataset",
         "summary": "Export a dataset",
-        "description": "As a rag-quality-studio-dataset JSON document, or its questions as CSV (format=csv) in the language of lang.",
+        "description": "As a rag-quality-studio-dataset JSON document, or its questions as CSV (format=csv) in the language of lang. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Format"
@@ -619,7 +1117,8 @@
         ],
         "operationId": "listQuestions",
         "summary": "List questions",
-        "description": "In dataset order.",
+        "description": "In dataset order. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -695,7 +1194,8 @@
         ],
         "operationId": "createQuestion",
         "summary": "Add a question",
-        "description": "An answerable question needs at least one expected source; an abstention question has none.",
+        "description": "An answerable question needs at least one expected source; an abstention question has none. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -815,7 +1315,8 @@
         ],
         "operationId": "importQuestions",
         "summary": "Import questions from CSV",
-        "description": "Adds every row or none. Columns are listed in docs/export-formats.md.",
+        "description": "Adds every row or none. Columns are listed in docs/export-formats.md. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -879,7 +1380,8 @@
         ],
         "operationId": "getQuestion",
         "summary": "Get a question",
-        "description": "One question.",
+        "description": "One question. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -918,7 +1420,8 @@
         ],
         "operationId": "updateQuestion",
         "summary": "Replace a question",
-        "description": "Send If-Match to refuse a change based on an older version. Past runs keep the question as it was.",
+        "description": "Send If-Match to refuse a change based on an older version. Past runs keep the question as it was. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -986,7 +1489,8 @@
         ],
         "operationId": "deleteQuestion",
         "summary": "Delete a question",
-        "description": "Past runs keep their copy of the question.",
+        "description": "Past runs keep their copy of the question. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -1024,7 +1528,8 @@
         ],
         "operationId": "listEndpoints",
         "summary": "List endpoints",
-        "description": "Newest first. Credentials are never returned.",
+        "description": "Newest first. Credentials are never returned. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -1064,7 +1569,8 @@
         ],
         "operationId": "createEndpoint",
         "summary": "Create an endpoint",
-        "description": "A REST endpoint (URL, request template and response mapping) or a fixture endpoint (canned responses). The address is checked against SSRF rules again when each request is made.",
+        "description": "A REST endpoint (URL, request template and response mapping) or a fixture endpoint (canned responses). The address is checked against SSRF rules again when each request is made. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1130,7 +1636,8 @@
         ],
         "operationId": "getEndpoint",
         "summary": "Get an endpoint",
-        "description": "One endpoint, without its credential.",
+        "description": "One endpoint, without its credential. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1169,7 +1676,8 @@
         ],
         "operationId": "updateEndpoint",
         "summary": "Replace an endpoint",
-        "description": "The stored credential is kept. Send If-Match to refuse a change based on an older version.",
+        "description": "The stored credential is kept. Send If-Match to refuse a change based on an older version. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -1237,7 +1745,8 @@
         ],
         "operationId": "deleteEndpoint",
         "summary": "Delete an endpoint",
-        "description": "Past runs keep a copy of its settings. Refused while a run uses it.",
+        "description": "Past runs keep a copy of its settings. Refused while a run uses it. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -1283,7 +1792,8 @@
         ],
         "operationId": "putEndpointSecret",
         "summary": "Store the credential",
-        "description": "Encrypted with SECRET_KEY (AES-256-GCM) and never returned; 409 secret_key_missing without SECRET_KEY.",
+        "description": "Encrypted with SECRET_KEY (AES-256-GCM) and never returned; 409 secret_key_missing without SECRET_KEY. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1345,7 +1855,8 @@
         ],
         "operationId": "deleteEndpointSecret",
         "summary": "Remove the credential",
-        "description": "Deletes the stored credential.",
+        "description": "Deletes the stored credential. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1397,7 +1908,8 @@
         ],
         "operationId": "testEndpoint",
         "summary": "Send a test question",
-        "description": "Sends one question and shows how the response maps. Failures are answered with ok false, a code and a redacted message. 30 requests a minute.",
+        "description": "Sends one question and shows how the response maps. Failures are answered with ok false, a code and a redacted message. 30 requests a minute. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1453,7 +1965,8 @@
         ],
         "operationId": "listJudges",
         "summary": "List judges",
-        "description": "Models for the optional subjective, model-based answer evaluation.",
+        "description": "Models for the optional subjective, model-based answer evaluation. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -1493,7 +2006,8 @@
         ],
         "operationId": "createJudge",
         "summary": "Create a judge",
-        "description": "An OpenAI-compatible chat completions endpoint. Refused with 409 judge_disabled unless JUDGE_ENABLED is on.",
+        "description": "An OpenAI-compatible chat completions endpoint. Refused with 409 judge_disabled unless JUDGE_ENABLED is on. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1559,7 +2073,8 @@
         ],
         "operationId": "getJudge",
         "summary": "Get a judge",
-        "description": "One judge, without its credential.",
+        "description": "One judge, without its credential. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1598,7 +2113,8 @@
         ],
         "operationId": "updateJudge",
         "summary": "Replace a judge",
-        "description": "Send If-Match to refuse a change based on an older version.",
+        "description": "Send If-Match to refuse a change based on an older version. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -1666,7 +2182,8 @@
         ],
         "operationId": "deleteJudge",
         "summary": "Delete a judge",
-        "description": "Past runs keep its name.",
+        "description": "Past runs keep its name. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -1709,7 +2226,8 @@
         ],
         "operationId": "putJudgeSecret",
         "summary": "Store the credential",
-        "description": "Encrypted with SECRET_KEY and never returned.",
+        "description": "Encrypted with SECRET_KEY and never returned. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1771,7 +2289,8 @@
         ],
         "operationId": "deleteJudgeSecret",
         "summary": "Remove the credential",
-        "description": "Deletes the stored credential.",
+        "description": "Deletes the stored credential. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1818,7 +2337,8 @@
         ],
         "operationId": "listRuns",
         "summary": "Run history",
-        "description": "Newest first; datasetId narrows to one dataset.",
+        "description": "Newest first; datasetId narrows to one dataset. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -1858,7 +2378,8 @@
         ],
         "operationId": "createRun",
         "summary": "Start a run",
-        "description": "Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised).",
+        "description": "Takes a snapshot of the dataset and asks every question in the background; poll the run for progress. A judge needs JUDGE_ENABLED (409 judge_disabled) and the dataset authorisation (409 judge_not_authorised). Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1932,7 +2453,8 @@
         ],
         "operationId": "getRun",
         "summary": "Get a run",
-        "description": "Status, progress and, when finished, the summary.",
+        "description": "Status, progress and, when finished, the summary. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -1963,7 +2485,8 @@
         ],
         "operationId": "deleteRun",
         "summary": "Delete a run",
-        "description": "Refused while the run is in progress.",
+        "description": "Refused while the run is in progress. An operator can delete only their own runs (403 not_own_work). Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -2003,7 +2526,8 @@
         ],
         "operationId": "cancelRun",
         "summary": "Cancel a run",
-        "description": "Stops asking questions; the summary covers the questions already answered.",
+        "description": "Stops asking questions; the summary covers the questions already answered. Level: operator or administrator.",
+        "x-access": "work",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -2050,7 +2574,8 @@
         ],
         "operationId": "listRunResults",
         "summary": "Results of a run",
-        "description": "One per question, in dataset order.",
+        "description": "One per question, in dataset order. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -2097,7 +2622,8 @@
         ],
         "operationId": "getRunReport",
         "summary": "Run report",
-        "description": "JSON, CSV or a self-contained HTML report with retrieval, citation, abstention and (when used) subjective answer evaluation in separate sections.",
+        "description": "JSON, CSV or a self-contained HTML report with retrieval, citation, abstention and (when used) subjective answer evaluation in separate sections. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Format"
@@ -2152,7 +2678,8 @@
         ],
         "operationId": "compareRuns",
         "summary": "Compare two runs",
-        "description": "Baseline versus candidate of the same dataset: aggregate deltas and per-question changes with regressions.",
+        "description": "Baseline versus candidate of the same dataset: aggregate deltas and per-question changes with regressions. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Baseline"
@@ -2197,7 +2724,8 @@
         ],
         "operationId": "getComparisonReport",
         "summary": "Comparison report",
-        "description": "The comparison as JSON, CSV or self-contained HTML.",
+        "description": "The comparison as JSON, CSV or self-contained HTML. Level: any.",
+        "x-access": "read",
         "parameters": [
           {
             "$ref": "#/components/parameters/Baseline"
@@ -2258,7 +2786,8 @@
         ],
         "operationId": "createDemo",
         "summary": "Load the demo",
-        "description": "Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language. An earlier demo is removed first.",
+        "description": "Creates an invented dataset, two fixture endpoints and a finished baseline and candidate run, in the given language. An earlier demo is removed first. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -2309,7 +2838,8 @@
         ],
         "operationId": "deleteDemo",
         "summary": "Remove the demo",
-        "description": "Deletes every demo record.",
+        "description": "Deletes every demo record. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -2348,7 +2878,8 @@
         ],
         "operationId": "exportInstallation",
         "summary": "Export everything",
-        "description": "All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials or demo data.",
+        "description": "All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials, people, the audit log or demo data. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -2367,6 +2898,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -2378,7 +2912,8 @@
         ],
         "operationId": "importInstallation",
         "summary": "Import everything",
-        "description": "Imports an export into an empty installation, all or nothing, keeping ids. Credentials must be stored again.",
+        "description": "Imports an export into an empty installation, all or nothing, keeping ids. Credentials must be stored again. Level: administrator.",
+        "x-access": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/AcceptLanguage"
@@ -2496,11 +3031,76 @@
           },
           "authRequired": {
             "type": "boolean",
-            "description": "Whether the API needs the admin token (ADMIN_TOKEN is set)."
+            "description": "Whether one has to sign in: ADMIN_TOKEN or SETUP_CODE is set, or the first administrator has been made."
           },
           "authenticated": {
             "type": "boolean",
             "description": "Whether this caller may use the API."
+          },
+          "signIn": {
+            "type": "string",
+            "description": "How people sign in: open (nobody does), setup (the first administrator is still to be made with the setup code), token (with ADMIN_TOKEN, until the first administrator has been made) or password.",
+            "enum": [
+              "open",
+              "setup",
+              "token",
+              "password"
+            ]
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "The person who is signed in.",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Stable UUID.",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name."
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "Email address."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Level: viewer reads, auditor also sees people and the audit log, operator reads and works, admin does everything.",
+                    "enum": [
+                      "viewer",
+                      "auditor",
+                      "operator",
+                      "admin"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "email",
+                  "role"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "work",
+                "audit",
+                "admin"
+              ]
+            },
+            "description": "What the caller may do."
           },
           "judgeEnabled": {
             "type": "boolean",
@@ -2521,23 +3121,422 @@
           "installationId",
           "authRequired",
           "authenticated",
+          "signIn",
+          "person",
+          "permissions",
           "judgeEnabled",
           "secretsAvailable",
           "allowPrivateNetworks"
         ]
       },
       "SessionInput": {
+        "description": "Signing in with an email address and a password, or with the administrator token until the first administrator has been made.",
+        "anyOf": [
+          {
+            "type": "object",
+            "description": "A person.",
+            "properties": {
+              "email": {
+                "type": "string",
+                "description": "Email address.",
+                "maxLength": 254
+              },
+              "password": {
+                "type": "string",
+                "description": "Password.",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "email",
+              "password"
+            ]
+          },
+          {
+            "type": "object",
+            "description": "The administrator token.",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "The administrator token (ADMIN_TOKEN).",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "token"
+            ]
+          }
+        ]
+      },
+      "SetupInput": {
         "type": "object",
-        "description": "Signing in with the admin token.",
+        "description": "The first administrator.",
         "properties": {
-          "token": {
+          "code": {
             "type": "string",
-            "description": "The admin token.",
-            "minLength": 1
+            "description": "The setup code; not needed with the administrator token.",
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address; upper and lower case are the same.",
+            "format": "email",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "description": "At least 10 characters.",
+            "minLength": 10,
+            "maxLength": 200
           }
         },
         "required": [
-          "token"
+          "name",
+          "email",
+          "password"
+        ]
+      },
+      "PersonInput": {
+        "type": "object",
+        "description": "New details of a person.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address; upper and lower case are the same.",
+            "format": "email",
+            "maxLength": 254
+          },
+          "role": {
+            "type": "string",
+            "description": "Level: viewer reads, auditor also sees people and the audit log, operator reads and works, admin does everything.",
+            "enum": [
+              "viewer",
+              "auditor",
+              "operator",
+              "admin"
+            ]
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "Whether the account is closed."
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "role"
+        ]
+      },
+      "NewPersonInput": {
+        "type": "object",
+        "description": "A person to add.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address; upper and lower case are the same.",
+            "format": "email",
+            "maxLength": 254
+          },
+          "role": {
+            "type": "string",
+            "description": "Level: viewer reads, auditor also sees people and the audit log, operator reads and works, admin does everything.",
+            "enum": [
+              "viewer",
+              "auditor",
+              "operator",
+              "admin"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "description": "At least 10 characters.",
+            "minLength": 10,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "role",
+          "password"
+        ]
+      },
+      "Person": {
+        "type": "object",
+        "description": "A person who can sign in.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID.",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address, in lower case."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "role": {
+            "type": "string",
+            "description": "Level: viewer reads, auditor also sees people and the audit log, operator reads and works, admin does everything.",
+            "enum": [
+              "viewer",
+              "auditor",
+              "operator",
+              "admin"
+            ]
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "A closed account cannot sign in."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version, also sent as the ETag.",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Created.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last changed.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "closed",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "PasswordInput": {
+        "type": "object",
+        "description": "A new password.",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "At least 10 characters.",
+            "minLength": 10,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "OwnPasswordInput": {
+        "type": "object",
+        "description": "A new password for oneself.",
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The password that is in use now.",
+            "maxLength": 200
+          },
+          "password": {
+            "type": "string",
+            "description": "At least 10 characters.",
+            "minLength": 10,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "current",
+          "password"
+        ]
+      },
+      "AuditEntry": {
+        "type": "object",
+        "description": "An entry of the audit log.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Number of the entry; a later entry has a bigger one."
+          },
+          "at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "actorKind": {
+            "type": "string",
+            "description": "Who: a person, the administrator token, anyone while nobody signs in, or a command on the server.",
+            "enum": [
+              "person",
+              "token",
+              "open",
+              "command"
+            ]
+          },
+          "actorId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actorName": {
+            "type": "string",
+            "description": "Name of the person at that time."
+          },
+          "address": {
+            "type": "string",
+            "description": "Network address of the request."
+          },
+          "action": {
+            "type": "string",
+            "description": "What was done, such as dataset.deleted.",
+            "examples": [
+              "dataset.deleted"
+            ]
+          },
+          "targetId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targetName": {
+            "type": "string",
+            "description": "Name of the target at that time."
+          },
+          "details": {
+            "type": "object",
+            "description": "What changed, without passwords, credentials or the text of questions.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actorKind",
+          "actorId",
+          "actorName",
+          "address",
+          "action",
+          "targetId",
+          "targetName",
+          "details"
+        ]
+      },
+      "ServerSettings": {
+        "type": "object",
+        "description": "The settings of the server, which are environment variables. Values of secrets are never given.",
+        "properties": {
+          "publicUrl": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ALLOWED_HOSTS."
+          },
+          "trustProxy": {
+            "type": "boolean",
+            "description": "TRUST_PROXY."
+          },
+          "cookieSecure": {
+            "type": "boolean",
+            "description": "Whether the session cookie is sent over HTTPS only."
+          },
+          "adminTokenSet": {
+            "type": "boolean",
+            "description": "Whether ADMIN_TOKEN is set."
+          },
+          "secretKeySet": {
+            "type": "boolean",
+            "description": "Whether SECRET_KEY is set."
+          },
+          "allowPrivateNetworks": {
+            "type": "boolean",
+            "description": "ALLOW_PRIVATE_NETWORKS."
+          },
+          "endpointAllowList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ENDPOINT_ALLOW_LIST."
+          },
+          "maxTimeoutMs": {
+            "type": "integer",
+            "description": "Longest time limit of an endpoint."
+          },
+          "maxResponseBytes": {
+            "type": "integer",
+            "description": "Biggest response that is read."
+          },
+          "judgeEnabled": {
+            "type": "boolean",
+            "description": "JUDGE_ENABLED."
+          },
+          "auditRetentionDays": {
+            "type": "integer",
+            "description": "How long the audit log is kept, in days."
+          },
+          "sessionHours": {
+            "type": "integer",
+            "description": "How long a session lasts, in hours."
+          }
+        },
+        "required": [
+          "publicUrl",
+          "allowedHosts",
+          "trustProxy",
+          "cookieSecure",
+          "adminTokenSet",
+          "secretKeySet",
+          "allowPrivateNetworks",
+          "endpointAllowList",
+          "maxTimeoutMs",
+          "maxResponseBytes",
+          "judgeEnabled",
+          "auditRetentionDays",
+          "sessionHours"
         ]
       },
       "ExpectedSource": {
@@ -2648,6 +3647,17 @@
             "type": "boolean",
             "description": "Demo data."
           },
+          "createdBy": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The person who made it; null when it was made without signing in or with the administrator token."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "questionCount": {
             "type": "integer",
             "description": "Number of questions.",
@@ -2678,6 +3688,7 @@
           "judgeAuthorised",
           "judgeAuthorisedAt",
           "demo",
+          "createdBy",
           "questionCount",
           "version",
           "createdAt",
@@ -3762,6 +4773,17 @@
             "type": "boolean",
             "description": "Demo data."
           },
+          "createdBy": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The person who made it; null when it was made without signing in or with the administrator token."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "description": "Created.",
@@ -3808,6 +4830,7 @@
           "summary",
           "error",
           "demo",
+          "createdBy",
           "createdAt",
           "startedAt",
           "finishedAt"
@@ -4258,7 +5281,7 @@
             "items": {
               "type": "object"
             },
-            "description": "Always empty: the app has no user accounts."
+            "description": "Always empty: people, their passwords and the audit log are not exported."
           },
           "data": {
             "type": "object",
@@ -4466,6 +5489,62 @@
           "items",
           "nextCursor"
         ]
+      },
+      "PersonPage": {
+        "type": "object",
+        "description": "A page of people.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "AuditEntryPage": {
+        "type": "object",
+        "description": "A page of entries of the audit log.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
       }
     },
     "responses": {
@@ -4495,7 +5574,7 @@
         }
       },
       "Unauthorized": {
-        "description": "The admin token is required (unauthorized).",
+        "description": "Sign in first (unauthorized), or the password or token is wrong.",
         "content": {
           "application/json": {
             "schema": {
@@ -4520,7 +5599,7 @@
         }
       },
       "Forbidden": {
-        "description": "Missing X-Requested-With header on a cookie or unauthenticated change (forbidden), or a host name that is not allowed.",
+        "description": "The level of the person does not allow it (not_allowed, not_own_work), the X-Requested-With header is missing on a change that has no bearer token (forbidden), or the host name is not allowed.",
         "content": {
           "application/json": {
             "schema": {
@@ -4645,7 +5724,7 @@
         }
       },
       "RateLimited": {
-        "description": "Too many requests; see Retry-After.",
+        "description": "Too many requests; see Retry-After. Too many wrong passwords, codes or tokens (too_many_attempts): try again after 15 minutes.",
         "content": {
           "application/json": {
             "schema": {
@@ -4772,7 +5851,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The admin token (ADMIN_TOKEN), when set."
+        "description": "The administrator token (ADMIN_TOKEN), when set: every right of an administrator."
       },
       "session": {
         "type": "apiKey",

@@ -2,6 +2,10 @@
 // evaluation, citation checks, abstention checks and the optional subjective answer evaluation apart, as the reports
 // do. This file must stay free of runtime imports: the web client imports its types.
 
+import type { Permission, Role } from './roles.ts';
+
+export type { Permission, Role };
+
 export type Language = 'en' | 'fi';
 export const LANGUAGES: readonly Language[] = ['en', 'fi'];
 
@@ -28,6 +32,8 @@ export interface Dataset {
   judgeAuthorised: boolean;
   judgeAuthorisedAt: string | null;
   demo: boolean;
+  /** The person who made it; null when it was made without signing in, with the administrator token or before 0.2.0. */
+  createdBy: string | null;
   questionCount: number;
   version: number;
   createdAt: string;
@@ -320,6 +326,8 @@ export interface Run {
   summary: RunSummary | null;
   error: string | null;
   demo: boolean;
+  /** The person who started it; null as in Dataset. */
+  createdBy: string | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -381,12 +389,66 @@ export interface Comparison {
   counts: Record<QuestionChangeStatus, number>;
 }
 
+/** How this installation lets people in: nobody signs in, the first administrator is missing, or what is asked for. */
+export type SignInMode = 'open' | 'setup' | 'token' | 'password';
+
+export interface Person {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  /** A closed account cannot sign in. Its name stays in the audit log. */
+  closed: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Who did something: a person, the administrator token, anyone while nobody signs in, or a command on the server. */
+export type ActorKind = 'person' | 'token' | 'open' | 'command';
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actorKind: ActorKind;
+  actorId: string | null;
+  actorName: string;
+  /** The network address that the request came from. */
+  address: string;
+  action: string;
+  targetId: string | null;
+  targetName: string;
+  details: Record<string, string | number | string[]>;
+}
+
+/** The settings of the server, without secrets. */
+export interface ServerSettings {
+  publicUrl: string | null;
+  allowedHosts: string[];
+  trustProxy: boolean;
+  cookieSecure: boolean;
+  adminTokenSet: boolean;
+  secretKeySet: boolean;
+  allowPrivateNetworks: boolean;
+  endpointAllowList: string[];
+  maxTimeoutMs: number;
+  maxResponseBytes: number;
+  judgeEnabled: boolean;
+  auditRetentionDays: number;
+  sessionHours: number;
+}
+
 export interface AppInfo {
   app: 'rag-quality-studio';
   version: string;
   installationId: string;
   authRequired: boolean;
   authenticated: boolean;
+  signIn: SignInMode;
+  /** The signed-in person; null without signing in and with the administrator token. */
+  person: { id: string; name: string; email: string; role: Role } | null;
+  /** What the caller may do; the page hides the rest. */
+  permissions: readonly Permission[];
   judgeEnabled: boolean;
   secretsAvailable: boolean;
   allowPrivateNetworks: boolean;

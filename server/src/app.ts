@@ -2,12 +2,13 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ZodError } from 'zod';
 import { APP_VERSION, type Config } from './config.ts';
 import type { AppContext } from './context.ts';
-import type { Db } from './db/database.ts';
+import { transaction, type Db } from './db/database.ts';
 import { createTransport, type Transport } from './adapters/transport.ts';
 import type { AnswerJudge, RetrievalAdapter } from './adapters/types.ts';
 import type { Endpoint, Judge } from './domain/types.ts';
@@ -16,9 +17,13 @@ import { registerAdminRoutes } from './routes/admin.ts';
 import { registerDatasetRoutes } from './routes/datasets.ts';
 import { registerEndpointRoutes } from './routes/endpoints.ts';
 import { registerMetaRoutes } from './routes/meta.ts';
+import { registerPeopleRoutes } from './routes/people.ts';
 import { registerRunRoutes } from './routes/runs.ts';
-import { bearerToken, SecretBox, sameSecret } from './security/crypto.ts';
-import { parseCookies, Sessions, SESSION_COOKIE } from './security/sessions.ts';
+import { actorOf, authenticate, authorise, needs, signInMode, type Access } from './security/access.ts';
+import { SecretBox } from './security/crypto.ts';
+import { Sessions } from './security/sessions.ts';
+import { Audit } from './services/audit.ts';
+import { People } from './services/people.ts';
 import { Runner } from './services/runner.ts';
 import { Store } from './services/store.ts';
 
@@ -48,7 +53,6 @@ export const SECURITY_HEADERS: Record<string, string> = {
 
 const pathOf = (url: string) => url.split('?')[0] ?? '';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-const PUBLIC_API = new Set(['GET /api/v1/openapi.json', 'GET /api/v1/info', 'POST /api/v1/session', 'DELETE /api/v1/session']);
 
 function hostnameOf(host: string | undefined): string {
   const h = (host ?? '').trim().toLowerCase();
@@ -57,20 +61,30 @@ function hostnameOf(host: string | undefined): string {
 }
 
 /** DNS rebinding protection: the Host header must name this app. */
-export function hostAllowed(config: Config, host: string | undefined): boolean {
+export function hostAllowed(config: Config, host: string | undefined, signIn: boolean): boolean {
   const name = hostnameOf(host);
   if (config.allowedHosts.length) return config.allowedHosts.includes(name) || config.allowedHosts.includes('*');
   if (config.publicUrl && new URL(config.publicUrl).hostname.toLowerCase() === name) return true;
-  if (config.adminToken) return true;
+  // Another site cannot use the cookie or the token under its own name, so signing in is protection enough.
+  if (signIn) return true;
   return LOCAL_HOSTS.has(name);
 }
 
-export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; ctx: AppContext }> {
+/** A route of the API with what it needs, for checking all of them in the tests. */
+export interface ApiRoute {
+  method: string;
+  url: string;
+  access: Access;
+}
+
+export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; ctx: AppContext; routes: ApiRoute[] }> {
   const { config } = deps;
   const app = Fastify({
     // The access log never contains credentials or session cookies.
     logger: deps.logger ? { ...(typeof deps.logger === 'object' ? deps.logger : {}), redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
     bodyLimit: 1024 * 1024,
+    // One hop: the address that the proxy itself saw, never what the client claims before it.
+    trustProxy: config.trustProxy ? (_address: string, hop: number) => hop === 0 : false,
   });
   const box = config.secretKey ? new SecretBox(config.secretKey) : null;
   const store = new Store(deps.db, box, deps.now);
@@ -83,9 +97,30 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     adapterFactory: deps.adapterFactory,
     log: deps.logger ? { info: (o, m) => app.log.info(o, m), warn: (o, m) => app.log.warn(o, m) } : undefined,
   });
-  const sessions = new Sessions();
-  const ctx: AppContext = { config, store, runner, transport, sessions, appVersion: APP_VERSION };
+  const sessions = new Sessions(deps.db, deps.now);
+  const people = new People(deps.db, deps.now);
+  const audit = new Audit(deps.db, deps.now);
+  const ctx: AppContext = {
+    config,
+    store,
+    runner,
+    transport,
+    sessions,
+    people,
+    audit,
+    setupCode: config.setupCode ?? (config.adminToken ? null : randomBytes(9).toString('base64url')),
+    record: (req, action, work, target) =>
+      transaction(deps.db, () => {
+        const result = work();
+        audit.write(actorOf(req), action, target(result));
+        return result;
+      }),
+    appVersion: APP_VERSION,
+  };
   store.failInterruptedRuns();
+  // The administrator token may have changed since these sessions started.
+  sessions.endTokenSessions();
+  audit.prune(config.auditRetentionDays);
   app.addHook('onClose', async () => {
     for (const run of store.listRuns(200).items) if (runner.isActive(run.id)) runner.cancel(run.id);
     await runner.waitAll();
@@ -119,26 +154,29 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     return send(500, 'internal');
   });
 
+  const routes: ApiRoute[] = [];
+  app.addHook('onRoute', (route) => {
+    if (!route.url.startsWith('/api/')) return;
+    const access = route.config?.access;
+    if (!access) throw new Error(`The route ${String(route.method)} ${route.url} does not say who may use it`);
+    for (const method of [route.method].flat()) routes.push({ method, url: route.url, access });
+  });
+
+  app.decorateRequest('auth', null);
   app.addHook('onRequest', async (req, reply) => {
-    if (!hostAllowed(config, req.headers.host)) {
+    if (!hostAllowed(config, req.headers.host, signInMode(config, people) !== 'open')) {
       if (pathOf(req.url).startsWith('/api/')) throw new HttpError(403, 'forbidden_host');
       return reply.status(403).type('text/plain; charset=utf-8').send('This host name is not allowed. Set ALLOWED_HOSTS or PUBLIC_URL.');
     }
-    const path = pathOf(req.url);
-    if (!path.startsWith('/api/')) return;
-    const method = req.method.toUpperCase();
-    const bearer = bearerToken(req.headers.authorization);
-    let viaBearer = false;
-    if (config.adminToken) {
-      if (bearer && sameSecret(bearer, config.adminToken)) viaBearer = true;
-      else if (!PUBLIC_API.has(`${method} ${path}`) && !sessions.valid(parseCookies(req.headers.cookie)[SESSION_COOKIE])) {
-        throw new HttpError(401, 'unauthorized');
-      }
-    }
+    const access = req.routeOptions.config.access;
+    if (!access) return;
+    req.auth = authenticate(req, config, people, sessions);
+    if (!req.auth && access !== 'public') throw new HttpError(401, 'unauthorized');
     // Browsers cannot send this header cross-site without CORS (which is not enabled), so a page elsewhere cannot make
     // changes through a signed-in browser or a browser on the same machine. Programs with the bearer token need none.
-    const write = !['GET', 'HEAD', 'OPTIONS'].includes(method);
-    if (write && !viaBearer && req.headers[CSRF_HEADER] !== CSRF_VALUE) throw new HttpError(403, 'forbidden');
+    const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
+    if (write && !req.auth?.bearer && req.headers[CSRF_HEADER] !== CSRF_VALUE) throw new HttpError(403, 'forbidden');
+    authorise(access, req.auth);
   });
 
   await app.register(rateLimit, {
@@ -147,6 +185,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   });
 
   await registerMetaRoutes(app, ctx);
+  await registerPeopleRoutes(app, ctx);
   await registerDatasetRoutes(app, ctx);
   await registerEndpointRoutes(app, ctx);
   await registerRunRoutes(app, ctx);
@@ -155,7 +194,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   // The container health check calls this every 30 seconds; keep it out of the request log.
   app.get('/healthz', { logLevel: 'warn' }, async () => ({ status: 'ok' }));
 
-  app.all('/api/*', async () => {
+  app.all('/api/*', needs('signedIn'), async () => {
     throw new HttpError(404, 'not_found');
   });
 
@@ -167,7 +206,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
       cacheControl: false,
       setHeaders: (reply, path) => {
         if (/[\\/]assets[\\/]/.test(path)) reply.header('Cache-Control', 'public, max-age=31536000, immutable');
-        else if (/index\.html$/.test(path)) reply.header('Cache-Control', 'no-cache');
+        else if (/(index\.html|theme-init\.js)$/.test(path)) reply.header('Cache-Control', 'no-cache');
       },
     });
     app.get('/', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').sendFile('index.html'));
@@ -181,5 +220,5 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     return reply.status(404).type('text/plain; charset=utf-8').send('Not found');
   });
 
-  return { app, ctx };
+  return { app, ctx, routes };
 }

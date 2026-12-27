@@ -4,6 +4,9 @@ import { parsePath, PathError } from '../adapters/json-path.ts';
 import { DEFAULT_SOURCE_ID_PATTERN, sourceIdRegExp } from '../eval/citations.ts';
 import { CONTRACT_MAPPING } from '../adapters/mapping.ts';
 import { DEFAULT_K_VALUES } from '../eval/retrieval.ts';
+import { MIN_PASSWORD_LENGTH } from '../security/password.ts';
+import { ROLES } from './roles.ts';
+import type { Person } from './types.ts';
 
 const text = (max: number) => z.string().max(max);
 const name = z.string().trim().min(1).max(200);
@@ -182,3 +185,16 @@ export const runInput = z.object({
   judgeId: z.string().regex(RESOURCE_ID).nullable().default(null),
 });
 export type RunInput = z.infer<typeof runInput>;
+
+// Lower case always, so that an address is one person whichever way it is typed.
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const password = z.string().min(MIN_PASSWORD_LENGTH).max(200);
+const personName = z.string().trim().min(1).max(120);
+const role = z.enum(ROLES as [Person['role'], ...Person['role'][]]);
+
+export const setupInput = z.object({ code: z.string().max(200).default(''), name: personName, email, password });
+export const signInInput = z.union([z.object({ token: z.string().min(1).max(1000) }), z.object({ email: z.string().trim().toLowerCase().max(254), password: z.string().max(200) })]);
+export const newPersonInput = z.object({ name: personName, email, role, password });
+export const personInput = z.object({ name: personName, email, role, closed: z.boolean().default(false) });
+export const passwordInput = z.object({ password });
+export const ownPasswordInput = z.object({ current: z.string().max(200), password });
