@@ -227,6 +227,7 @@ h1:focus {
 .topbar-tools {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   white-space: nowrap;
