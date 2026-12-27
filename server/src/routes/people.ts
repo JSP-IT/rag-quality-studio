@@ -7,6 +7,7 @@ import { actorOf, needs, signInMode } from '../security/access.ts';
 import { sameSecret } from '../security/crypto.ts';
 import { AttemptLimiter } from '../security/limiter.ts';
 import { getDummyHash, hashPassword, verifyPassword } from '../security/password.ts';
+import { SIGNED_OUT_COOKIE, setFlag } from './sso.ts';
 import { parseCookies, SESSION_COOKIE, SESSION_HOURS } from '../security/sessions.ts';
 
 type Params = { id: string };
@@ -28,11 +29,16 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
     keys.forEach((k) => limiter.succeed(k));
     return result;
   };
+  /** With only single sign-on there are no passwords here, and people are added and removed in the provider. */
+  const localLogin = () => {
+    if (!config.localLogin) throw new HttpError(404, 'local_login_off');
+  };
   const anonymous = (req: FastifyRequest) => ({ ...actorOf(req), kind: 'open' as const });
 
   // Signing in and out ---------------------------------------------------------------------------------------------
 
   app.post('/api/v1/setup', needs('public', FEW), async (req, reply) => {
+    localLogin();
     const input = body(setupInput, req.body);
     if (people.any()) throw new HttpError(409, 'already_set_up');
     // The administrator token is as good as the code: it already gives every right.
@@ -61,6 +67,7 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
   });
 
   app.post('/api/v1/session', needs('public', FEW), async (req, reply) => {
+    localLogin();
     const mode = signInMode(config, people);
     if (mode === 'open') return reply.status(204).send();
     const input = body(signInInput, req.body);
@@ -101,10 +108,15 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
     if (req.auth?.sessionHash) audit.write(actorOf(req), 'sign_out');
     sessions.end(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
     attachSession(reply, config, null);
+    if (ctx.oidc) setFlag(reply, ctx, SIGNED_OUT_COOKIE, '1', 600);
+    // Signing out at the provider too: the page goes to this address, and the provider sends the person back.
+    const signOutUrl = req.auth?.idToken ? await ctx.oidc?.signOutUrl(req.auth.idToken) : null;
+    if (signOutUrl) return { signOutUrl };
     return reply.status(204).send();
   });
 
   app.put('/api/v1/me/password', needs('signedIn'), async (req, reply) => {
+    localLogin();
     const me = req.auth?.person;
     if (!me) throw new HttpError(409, 'people_only');
     const input = body(ownPasswordInput, req.body);
@@ -136,6 +148,7 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
   app.get<{ Params: Params }>('/api/v1/people/:id', needs('audit'), async (req, reply) => withEtag(reply, people.get(req.params.id)));
 
   app.post('/api/v1/people', needs('admin'), async (req, reply) => {
+    localLogin();
     const input = body(newPersonInput, req.body);
     // The first person must be able to sign in and manage the others, so it is made with POST /setup.
     if (!people.any()) throw new HttpError(409, 'setup_required');
@@ -175,6 +188,7 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
   });
 
   app.put<{ Params: Params }>('/api/v1/people/:id/password', needs('admin'), async (req, reply) => {
+    localLogin();
     const { password } = body(passwordInput, req.body);
     const person = people.get(req.params.id);
     const hash = await hashPassword(password);
@@ -203,6 +217,8 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
     trustProxy: config.trustProxy,
     cookieSecure: config.cookieSecure,
     adminTokenSet: config.adminToken !== null,
+    oidcIssuer: config.oidc?.issuer ?? null,
+    localLogin: config.localLogin,
     secretKeySet: config.secretKey !== null,
     allowPrivateNetworks: config.allowPrivateNetworks,
     endpointAllowList: [...config.endpointAllowList.hosts, ...config.endpointAllowList.cidrs.map((c) => `${c.address}/${c.prefix}`)],

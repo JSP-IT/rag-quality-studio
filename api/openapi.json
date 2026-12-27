@@ -4,7 +4,7 @@
     "title": "RAG Quality Studio API",
     "version": "0.1.0",
     "summary": "Evaluation datasets, RAG endpoint adapters, runs, comparisons and reports.",
-    "description": "The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. A program sends ADMIN_TOKEN as a bearer token, which gives the rights of an administrator; people sign in to the web interface. Until ADMIN_TOKEN or SETUP_CODE is set or the first administrator has been made, the API needs no credentials: keep it on localhost. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.",
+    "description": "The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. A program sends ADMIN_TOKEN as a bearer token, which gives the rights of an administrator; people sign in to the web interface. Until ADMIN_TOKEN, SETUP_CODE or single sign-on is set or the first administrator has been made, the API needs no credentials: keep it on localhost. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -36,7 +36,7 @@
     },
     {
       "name": "people",
-      "description": "People and their levels, the audit log and the settings of the server."
+      "description": "People and their levels, the audit log and the settings of the server. With only single sign-on (AUTH_LOCAL_LOGIN=false) there are no passwords, and setting them and adding people is refused with 404 local_login_off."
     },
     {
       "name": "datasets",
@@ -183,6 +183,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
@@ -232,6 +235,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
@@ -349,6 +355,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
@@ -646,6 +655,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
@@ -672,6 +684,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Signed out here. The session came from single sign-on, and the browser signs out of it at this address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignOutResult"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Signed out."
           },
@@ -3031,7 +3053,7 @@
           },
           "authRequired": {
             "type": "boolean",
-            "description": "Whether one has to sign in: ADMIN_TOKEN or SETUP_CODE is set, or the first administrator has been made."
+            "description": "Whether one has to sign in: ADMIN_TOKEN, SETUP_CODE or single sign-on is set, or the first administrator has been made."
           },
           "authenticated": {
             "type": "boolean",
@@ -3039,12 +3061,13 @@
           },
           "signIn": {
             "type": "string",
-            "description": "How people sign in: open (nobody does), setup (the first administrator is still to be made with the setup code), token (with ADMIN_TOKEN, until the first administrator has been made) or password.",
+            "description": "How people sign in: open (nobody does), setup (the first administrator is still to be made with the setup code), token (with ADMIN_TOKEN, until the first administrator has been made) password, or sso (only single sign-on).",
             "enum": [
               "open",
               "setup",
               "token",
-              "password"
+              "password",
+              "sso"
             ]
           },
           "person": {
@@ -3075,13 +3098,23 @@
                       "operator",
                       "admin"
                     ]
+                  },
+                  "sso": {
+                    "type": "boolean",
+                    "description": "Whether the person signs in with single sign-on."
+                  },
+                  "hasPassword": {
+                    "type": "boolean",
+                    "description": "Whether the person has a password here that can be changed."
                   }
                 },
                 "required": [
                   "id",
                   "name",
                   "email",
-                  "role"
+                  "role",
+                  "sso",
+                  "hasPassword"
                 ]
               },
               {
@@ -3101,6 +3134,48 @@
               ]
             },
             "description": "What the caller may do."
+          },
+          "sso": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Single sign-on, when it is on, with the name of the provider if one is set.",
+                "properties": {
+                  "providerName": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "providerName"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ssoAuto": {
+            "type": "boolean",
+            "description": "For the web interface: go to /auth/oidc/login without asking. True at most once a minute for one browser."
+          },
+          "signedOut": {
+            "type": "boolean",
+            "description": "Whether this browser has just signed out."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language that the sign-in address asked for. Told once, after single sign-on.",
+            "enum": [
+              "en",
+              "fi"
+            ]
           },
           "judgeEnabled": {
             "type": "boolean",
@@ -3124,6 +3199,9 @@
           "signIn",
           "person",
           "permissions",
+          "sso",
+          "ssoAuto",
+          "signedOut",
           "judgeEnabled",
           "secretsAvailable",
           "allowPrivateNetworks"
@@ -3310,6 +3388,10 @@
             "type": "boolean",
             "description": "A closed account cannot sign in."
           },
+          "sso": {
+            "type": "boolean",
+            "description": "Signs in with single sign-on: the provider decides the name, the email address and the level at every sign-in."
+          },
           "version": {
             "type": "integer",
             "description": "Version, also sent as the ETag.",
@@ -3332,9 +3414,24 @@
           "name",
           "role",
           "closed",
+          "sso",
           "version",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "SignOutResult": {
+        "type": "object",
+        "description": "Signing out of single sign-on.",
+        "properties": {
+          "signOutUrl": {
+            "type": "string",
+            "description": "Where the browser goes to sign out of single sign-on too.",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "signOutUrl"
         ]
       },
       "PasswordInput": {
@@ -3487,6 +3584,20 @@
             "type": "boolean",
             "description": "Whether ADMIN_TOKEN is set."
           },
+          "oidcIssuer": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "localLogin": {
+            "type": "boolean",
+            "description": "Whether people can sign in with a password (AUTH_LOCAL_LOGIN)."
+          },
           "secretKeySet": {
             "type": "boolean",
             "description": "Whether SECRET_KEY is set."
@@ -3529,6 +3640,8 @@
           "trustProxy",
           "cookieSecure",
           "adminTokenSet",
+          "oidcIssuer",
+          "localLogin",
           "secretKeySet",
           "allowPrivateNetworks",
           "endpointAllowList",

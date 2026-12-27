@@ -19,8 +19,10 @@ import { registerEndpointRoutes } from './routes/endpoints.ts';
 import { registerMetaRoutes } from './routes/meta.ts';
 import { registerPeopleRoutes } from './routes/people.ts';
 import { registerRunRoutes } from './routes/runs.ts';
+import { registerBackchannelLogout, registerSsoRoutes } from './routes/sso.ts';
 import { actorOf, authenticate, authorise, needs, signInMode, type Access } from './security/access.ts';
 import { SecretBox } from './security/crypto.ts';
+import { OidcClient } from './security/oidc.ts';
 import { Sessions } from './security/sessions.ts';
 import { Audit } from './services/audit.ts';
 import { People } from './services/people.ts';
@@ -83,7 +85,21 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   const { config } = deps;
   const app = Fastify({
     // The access log never contains credentials or session cookies.
-    logger: deps.logger ? { ...(typeof deps.logger === 'object' ? deps.logger : {}), redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
+    logger: deps.logger
+      ? {
+          ...(typeof deps.logger === 'object' ? deps.logger : {}),
+          redact: ['req.headers.authorization', 'req.headers.cookie'],
+          serializers: {
+            // As Fastify writes a request, but without the code and the state that single sign-on has in the address.
+            req: (req: FastifyRequest) => ({
+              method: req.method,
+              url: req.url.startsWith('/auth/') ? pathOf(req.url) : req.url,
+              host: req.host,
+              remoteAddress: req.ip,
+            }),
+          },
+        }
+      : false,
     bodyLimit: 1024 * 1024,
     // One hop: the address that the proxy itself saw, never what the client claims before it.
     trustProxy: config.trustProxy ? (_address: string, hop: number) => hop === 0 : false,
@@ -102,6 +118,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   const sessions = new Sessions(deps.db, deps.now);
   const people = new People(deps.db, deps.now);
   const audit = new Audit(deps.db, deps.now);
+  const oidc = config.oidc ? new OidcClient(config.oidc, deps.now) : null;
   const ctx: AppContext = {
     config,
     store,
@@ -110,7 +127,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     sessions,
     people,
     audit,
-    setupCode: config.setupCode ?? (config.adminToken ? null : randomBytes(9).toString('base64url')),
+    oidc,
+    setupCode: config.localLogin ? (config.setupCode ?? (config.adminToken ? null : randomBytes(9).toString('base64url'))) : null,
     record: (req, action, work, target) =>
       transaction(deps.db, () => {
         const result = work();
@@ -122,6 +140,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   store.failInterruptedRuns();
   // The administrator token may have changed since these sessions started.
   sessions.endTokenSessions();
+  sessions.endUnavailable(oidc !== null, config.localLogin);
   audit.prune(config.auditRetentionDays);
   app.addHook('onClose', async () => {
     for (const run of store.listRuns(200).items) if (runner.isActive(run.id)) runner.cancel(run.id);
@@ -173,6 +192,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
 
   app.decorateRequest('auth', null);
   app.addHook('onRequest', async (req, reply) => {
+    // The provider can use an address inside the network, and its signed token is the authorization.
+    if (pathOf(req.url) === '/auth/oidc/backchannel-logout') return;
     if (!hostAllowed(config, req.headers.host, signInMode(config, people) !== 'open')) {
       if (pathOf(req.url).startsWith('/api/')) throw new HttpError(403, 'forbidden_host');
       return reply.status(403).type('text/plain; charset=utf-8').send('This host name is not allowed. Set ALLOWED_HOSTS or PUBLIC_URL.');
@@ -197,6 +218,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   await registerEndpointRoutes(app, ctx);
   await registerRunRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
+
+  if (oidc) await registerSsoRoutes(app, ctx, oidc);
+  // In a scope of its own, because only it reads a form.
+  await app.register(async (scope) => registerBackchannelLogout(scope, ctx, oidc));
 
   // The container health check calls this every 30 seconds; keep it out of the request log.
   app.get('/healthz', { logLevel: 'warn', config: { rateLimit: false } }, async () => ({ status: 'ok' }));

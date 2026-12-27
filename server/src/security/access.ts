@@ -22,6 +22,8 @@ export interface Auth {
   bearer: boolean;
   /** The session, for keeping it when the others of the person end. */
   sessionHash: string;
+  /** The ID token of a session from single sign-on; otherwise empty. */
+  idToken: string;
 }
 
 declare module 'fastify' {
@@ -40,23 +42,25 @@ export function needs(access: Access, options?: { bodyLimit?: number; config?: o
 
 /**
  * How people get in. Until the first person is made the application works as before: with the administrator token, or
- * without signing in. A setup code that was given beforehand means that signing in is wanted from the start.
+ * without signing in. A setup code that was given beforehand, or single sign-on, means that signing in is wanted from the
+ * start. With only single sign-on there is nothing to set up here.
  */
 export function signInMode(config: Config, people: People): SignInMode {
+  if (!config.localLogin) return 'sso';
   if (people.any()) return 'password';
   if (config.adminToken) return 'token';
-  return config.setupCode ? 'setup' : 'open';
+  return config.setupCode || config.oidc ? 'setup' : 'open';
 }
 
 export function authenticate(req: FastifyRequest, config: Config, people: People, sessions: Sessions): Auth | null {
   const bearer = bearerToken(req.headers.authorization);
-  if (config.adminToken && bearer && sameSecret(bearer, config.adminToken)) return { kind: 'token', person: null, role: 'admin', bearer: true, sessionHash: '' };
+  if (config.adminToken && bearer && sameSecret(bearer, config.adminToken)) return { kind: 'token', person: null, role: 'admin', bearer: true, sessionHash: '', idToken: '' };
   const mode = signInMode(config, people);
-  if (mode === 'open') return { kind: 'open', person: null, role: 'admin', bearer: false, sessionHash: '' };
+  if (mode === 'open') return { kind: 'open', person: null, role: 'admin', bearer: false, sessionHash: '', idToken: '' };
   const session = sessions.find(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
-  if (session?.person) return { kind: 'person', person: session.person, role: session.person.role, bearer: false, sessionHash: session.hash };
+  if (session?.person) return { kind: 'person', person: session.person, role: session.person.role, bearer: false, sessionHash: session.hash, idToken: session.idToken };
   // A session of the administrator token is only for making the first person.
-  if (session && mode === 'token') return { kind: 'token', person: null, role: 'admin', bearer: false, sessionHash: session.hash };
+  if (session && mode === 'token') return { kind: 'token', person: null, role: 'admin', bearer: false, sessionHash: session.hash, idToken: '' };
   return null;
 }
 
