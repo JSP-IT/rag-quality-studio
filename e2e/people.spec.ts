@@ -46,7 +46,7 @@ test('the first administrator is made with the setup code and adds an operator',
   await page.getByRole('button', { name: 'Add a person' }).click();
   await page.getByLabel('Name').fill('Onni Example');
   await page.getByLabel('Email address').fill('onni@example.com');
-  await page.getByLabel('Level').selectOption('operator');
+  await page.getByLabel('Level', { exact: true }).selectOption('operator');
   await page.getByLabel('New password').fill(PASSWORD);
   expect(await axe(page)).toEqual([]);
   await page.getByRole('button', { name: 'Add a person' }).click();
@@ -69,7 +69,7 @@ test('an operator works, and loses the rights when the level changes', async ({ 
   await signIn(admin, 'aino@example.com');
   await menu(admin, 'People');
   await admin.getByRole('button', { name: 'Edit Onni Example' }).click();
-  await admin.getByLabel('Level').selectOption('auditor');
+  await admin.getByLabel('Level', { exact: true }).selectOption('auditor');
   await admin.getByRole('button', { name: 'Save' }).click();
   await expect(admin.getByRole('row', { name: /Onni Example/ })).toContainText('Auditor');
 
