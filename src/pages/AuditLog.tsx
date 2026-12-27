@@ -28,6 +28,7 @@ export function detailText(entry: AuditEntry, t: Translate): string {
 }
 
 function who(entry: AuditEntry, t: Translate): string {
+  if (entry.actorKind === 'program') return t('audit.actor.program', { name: entry.actorName });
   return entry.actorKind === 'person' ? entry.actorName : t(`audit.actor.${entry.actorKind}`);
 }
 

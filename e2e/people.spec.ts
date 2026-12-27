@@ -54,6 +54,36 @@ test('the first administrator is made with the setup code and adds an operator',
   expect(errors).toEqual([]);
 });
 
+test('a program works with a token of its own, until it is revoked', async ({ page, request }) => {
+  const errors = watchErrors(page);
+  await signIn(page, 'aino@example.com');
+  await menu(page, 'People');
+  await page.getByRole('button', { name: 'Make a token' }).click();
+  await page.getByLabel('Purpose').fill('Nightly check');
+  await page.getByLabel('Level of the token').selectOption('operator');
+  expect(await axe(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Make a token' }).click();
+  const token = await page.getByRole('textbox', { name: 'Token “Nightly check”' }).inputValue();
+  expect(await axe(page)).toEqual([]);
+  // The server listens on 127.0.0.1; only browsers know the names under .localhost.
+  const send = (method: string, path: string, data?: object) => request.fetch(`http://127.0.0.1:${port}/api/v1${path}`, { method, data, headers: { Authorization: `Bearer ${token}` } });
+  expect((await send('POST', '/datasets', { name: 'By a program' })).status()).toBe(201);
+  expect((await send('GET', '/people')).status()).toBe(403);
+
+  await page.getByRole('button', { name: 'I have copied it' }).click();
+  expect(await page.content()).not.toContain(token);
+  await page.reload();
+  await expect(page.getByRole('row', { name: /Nightly check/ })).toContainText('Operator');
+  await expect(page.getByRole('row', { name: /Nightly check/ })).not.toContainText('Not used yet');
+  page.on('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Revoke the token “Nightly check”' }).click();
+  await expect(page.getByText('No tokens.')).toBeVisible();
+  expect((await send('GET', '/datasets')).status()).toBe(401);
+  await menu(page, 'Audit log');
+  await expect(page.getByRole('row', { name: /Program: Nightly check.*Created a dataset/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('an operator works, and loses the rights when the level changes', async ({ page, browser }) => {
   await signIn(page, 'onni@example.com');
   await expect(page.getByRole('link', { name: 'People' })).toHaveCount(0);

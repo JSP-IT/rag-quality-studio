@@ -1,6 +1,7 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { api, type Person, type Role } from '../api';
 import { MIN_PASSWORD, SetupForm } from '../components/SetupForm';
+import { Tokens } from '../components/Tokens';
 import { Badge, Checkbox, ErrorNotice, Field, Loading, Notice, PageHeader, useAppState, useCan, useLoad, useToast } from '../components/ui';
 import { useI18n } from '../i18n';
 
@@ -23,6 +24,7 @@ export function People() {
           <SetupForm needsCode={info.signIn !== 'token'} heading="h2" />
         </>
       )}
+      {info.signIn === 'open' ? null : <Tokens />}
       <section className="card" aria-labelledby="levels">
         <h2 id="levels">{t('people.levels')}</h2>
         <dl className="pairs">

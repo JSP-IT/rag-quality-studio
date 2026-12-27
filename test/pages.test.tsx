@@ -129,6 +129,52 @@ describe('single sign-on', () => {
   });
 });
 
+describe('tokens of programs', () => {
+  const token = { id: 't1', name: 'Nightly check', role: 'operator', createdAt: '2026-12-27T10:00:00Z', expiresAt: '2027-03-27T10:00:00Z', expired: false, lastUsedAt: null };
+  beforeEach(() => void (window.location.hash = '#/people'));
+
+  it('are made by an administrator, shown once, and revoked after a question', async () => {
+    const items: object[] = [{ ...token, id: 't0', name: 'Old check', expired: true }];
+    const sent = fakeServer({
+      'GET /info': info({}, 'admin'),
+      'GET /tokens': () => ({ items, nextCursor: null }),
+      'POST /tokens': () => (items.unshift(token), { ...token, token: 'rqs_shown-once' }),
+      'DELETE /tokens/t0': () => (items.pop(), new Response(null, { status: 204 })),
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a token' }));
+    expect([...(screen.getByLabelText('Level of the token') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['viewer', 'auditor', 'operator']);
+    type('Purpose', 'Nightly check');
+    type('Level of the token', 'operator');
+    fireEvent.click(screen.getByRole('button', { name: 'Make a token' }));
+    expect(await screen.findByLabelText('Token “Nightly check”')).toHaveValue('rqs_shown-once');
+    expect(sent.find((s) => s.method === 'POST')!.body).toEqual({ name: 'Nightly check', role: 'operator', days: 90 });
+    fireEvent.click(screen.getByRole('button', { name: 'I have copied it' }));
+    expect(screen.queryByDisplayValue('rqs_shown-once')).toBeNull();
+
+    expect(within(screen.getByRole('row', { name: /Old check/ })).getByText('Expired')).toBeVisible();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const revoke = screen.getByRole('button', { name: 'Revoke the token “Old check”' });
+    fireEvent.click(revoke);
+    expect(sent.some((s) => s.method === 'DELETE')).toBe(false);
+    fireEvent.click(revoke);
+    await waitFor(() => expect(screen.queryByText('Old check')).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('are only read by an auditor, and are not there while nobody signs in', async () => {
+    fakeServer({ 'GET /info': info({}, 'auditor'), 'GET /tokens': { items: [token], nextCursor: null } });
+    const page = render(<App />);
+    expect(await screen.findByRole('row', { name: /Nightly check.*Operator.*Not used yet/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Revoke|Make a token/ })).toBeNull();
+    page.unmount();
+    fakeServer({ 'GET /info': info() });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Levels' })).toBeVisible();
+    expect(screen.queryByText('Tokens of programs')).toBeNull();
+  });
+});
+
 describe('what each level sees', () => {
   const menu = async (role: Role) => {
     fakeServer({ 'GET /info': info({}, role), 'GET /datasets': { items: [dataset], nextCursor: null }, 'GET /datasets/d1': dataset });

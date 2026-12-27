@@ -200,7 +200,7 @@ function EndpointForm({ endpoint, reload }: { endpoint: Endpoint | null; reload:
               <section className="card" aria-labelledby="ep-request">
                 <h2 id="ep-request">{t('endpoints.request')}</h2>
                 <div className="row">
-                  <Field label={t('endpoints.url')} hint={t('endpoints.urlHint')} className="grow">
+                  <Field label={t('endpoints.url')} hint={t(manage ? 'endpoints.urlHint' : 'endpoints.urlCut')} className="grow">
                     {(id, hint) => (
                       <input id={id} aria-describedby={hint} type="url" required maxLength={2000} className="mono" value={url} onChange={(e) => setUrl(e.target.value)} />
                     )}
