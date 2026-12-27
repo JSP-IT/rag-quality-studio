@@ -16,6 +16,11 @@ export const SIGNED_OUT_COOKIE = 'rqs_signed_out';
 /** The language that the sign-in address asked for, until the page has read it. */
 export const LANGUAGE_COOKIE = 'rqs_language';
 
+/** Limits of one client address a minute. Many people can share one, and the provider signs everyone out from one. */
+export const SIGN_INS_PER_MINUTE = 60;
+export const SIGN_OUTS_PER_MINUTE = 300;
+const limit = (max: number) => ({ rateLimit: { max, timeWindow: 60_000 } });
+
 /** Sets a short-lived cookie beside the session. SameSite=Lax: the person returns from another site. No value removes it. */
 export function setFlag(reply: FastifyReply, ctx: AppContext, name: string, value: string, seconds: number, path = '/'): void {
   const parts = [`${name}=${value}`, `Path=${path}`, 'HttpOnly', 'SameSite=Lax', `Max-Age=${value ? seconds : 0}`, ...(ctx.config.cookieSecure ? ['Secure'] : [])];
@@ -25,13 +30,14 @@ export function setFlag(reply: FastifyReply, ctx: AppContext, name: string, valu
 
 export const languageFrom = (value: unknown): Language | null => (value === 'fi' || value === 'en' ? value : null);
 
-type Refusal = LinkRefusal | 'failed' | 'unavailable';
+type Refusal = LinkRefusal | 'failed' | 'unavailable' | 'too_many';
 const TEXTS: Record<Language, Record<Refusal | 'title' | 'back' | 'app', string>> = {
   en: {
     app: 'RAG Quality Studio',
     title: 'Signing in did not succeed',
     back: 'Back to RAG Quality Studio',
     failed: 'Single sign-on did not succeed. Try again.',
+    too_many: 'There are too many requests from your address. Try again in a minute.',
     unavailable: 'The sign-in service does not answer right now. Try again in a moment.',
     no_access: 'You do not have access to this application. Ask your administrator.',
     no_email: 'Your account has no email address. Ask your administrator to add one.',
@@ -43,6 +49,7 @@ const TEXTS: Record<Language, Record<Refusal | 'title' | 'back' | 'app', string>
     title: 'Kirjautuminen ei onnistunut',
     back: 'Takaisin RAG-laadunvarmistukseen',
     failed: 'Kertakirjautuminen ei onnistunut. Yritä uudelleen.',
+    too_many: 'Osoitteestasi tulee liian monta pyyntöä. Yritä minuutin kuluttua uudelleen.',
     unavailable: 'Kirjautumispalvelu ei juuri nyt vastaa. Yritä hetken kuluttua uudelleen.',
     no_access: 'Sinulla ei ole pääsyä tähän sovellukseen. Kysy ylläpitäjältä.',
     no_email: 'Tililläsi ei ole sähköpostiosoitetta. Pyydä ylläpitäjää lisäämään se.',
@@ -92,9 +99,15 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext, o
       );
   };
 
+  app.setErrorHandler((err: { statusCode?: number }, req, reply) => {
+    if (err.statusCode === 429) return refuse(req, reply, 429, 'too_many', null);
+    req.log.error(err);
+    return refuse(req, reply, 500, 'failed', null);
+  });
+
   app.get('/auth/oidc/page.css', async (_req, reply) => reply.type('text/css; charset=utf-8').send(CSS));
 
-  app.get('/auth/oidc/login', async (req, reply) => {
+  app.get('/auth/oidc/login', { config: limit(SIGN_INS_PER_MINUTE) }, async (req, reply) => {
     const query = req.query as { next?: unknown; lang?: unknown };
     const language = languageFrom(query.lang);
     try {
@@ -107,7 +120,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext, o
     }
   });
 
-  app.get('/auth/oidc/callback', async (req, reply) => {
+  app.get('/auth/oidc/callback', { config: limit(SIGN_INS_PER_MINUTE) }, async (req, reply) => {
     const query = req.url.split('?').slice(1).join('?');
     const params = new URLSearchParams(query);
     const pending = oidc.open(parseCookies(req.headers.cookie)[PENDING_COOKIE]);
@@ -148,19 +161,20 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext, o
 
 /**
  * The provider tells here that a person has signed out elsewhere (OpenID Connect Back-Channel Logout 1.0). The signature of
- * the token is the authorization, so there are no cookies and no CSRF header, and no limit of requests: the provider is one
- * address for everyone, and refusing it would leave people signed in.
+ * the token is the authorization, so there are no cookies and no CSRF header.
  */
 export async function registerBackchannelLogout(app: FastifyInstance, ctx: AppContext, oidc: OidcClient | null): Promise<void> {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 64 * 1024 }, (_req, text, done) => done(null, new URLSearchParams(String(text))));
   app.setErrorHandler((err: { statusCode?: number }, req, reply) => {
+    if (err.statusCode === 429) return reply.status(429).send({ error: 'rate_limited' });
     const ours = !err.statusCode || err.statusCode >= 500;
     if (ours) req.log.error(err);
     return reply.status(ours ? 500 : 400).send({ error: ours ? 'internal' : 'invalid_request' });
   });
 
-  app.post('/auth/oidc/backchannel-logout', { onRequest: async (_req, reply) => void reply.header('Cache-Control', 'no-store') }, async (req, reply) => {
+  const noStore = async (_req: FastifyRequest, reply: FastifyReply) => void reply.header('Cache-Control', 'no-store');
+  app.post('/auth/oidc/backchannel-logout', { config: limit(SIGN_OUTS_PER_MINUTE), onRequest: noStore }, async (req, reply) => {
     if (!oidc) return reply.status(404).send({ error: 'not_found' });
     const token = req.body instanceof URLSearchParams ? req.body.get('logout_token') : null;
     if (!token) return reply.status(400).send({ error: 'invalid_request' });

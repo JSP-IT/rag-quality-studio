@@ -219,8 +219,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   await registerRunRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
 
-  if (oidc) await registerSsoRoutes(app, ctx, oidc);
-  // In a scope of its own, because only it reads a form.
+  // Both in a scope of their own: one answers errors with a page, and only the other reads a form.
+  if (oidc) await app.register(async (scope) => registerSsoRoutes(scope, ctx, oidc));
   await app.register(async (scope) => registerBackchannelLogout(scope, ctx, oidc));
 
   // The container health check calls this every 30 seconds; keep it out of the request log.

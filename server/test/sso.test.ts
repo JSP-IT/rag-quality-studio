@@ -6,6 +6,7 @@ import { loadConfig, type Config } from '../src/config.ts';
 import type { AuditEntry } from '../src/domain/types.ts';
 import { hashPassword } from '../src/security/password.ts';
 import { identityFrom, roleFrom, safeNext } from '../src/security/oidc.ts';
+import { SIGN_INS_PER_MINUTE, SIGN_OUTS_PER_MINUTE } from '../src/routes/sso.ts';
 import { call, makeApp, signedIn } from './helpers.ts';
 import { CLIENT_ID, CLIENT_SECRET, claimsOf, startProvider, type Claims, type FakeProvider } from './oidc-provider.ts';
 
@@ -169,6 +170,17 @@ describe('single sign-on', () => {
     expect(res.body).toContain('The sign-in service does not answer right now.');
     // The application itself works.
     expect((await new Browser(w).api('GET', '/info')).statusCode).toBe(200);
+  });
+
+  it('has a limit of its own for each address', async () => {
+    const w = await makeApp(settings({ trustProxy: true }));
+    const get = (url: string, address: string) => w.app.inject({ url, headers: { ...HOST, 'x-forwarded-for': address, 'accept-language': 'fi' } });
+    for (let i = 0; i < SIGN_INS_PER_MINUTE; i++) expect((await get('/auth/oidc/callback?code=x&state=x', '203.0.113.5')).statusCode).toBe(400);
+    const res = await get('/auth/oidc/callback?code=x&state=x', '203.0.113.5');
+    expect(res.statusCode).toBe(429);
+    expect(res.body).toContain('Osoitteestasi tulee liian monta pyyntöä.');
+    expect((await get('/auth/oidc/callback?code=x&state=x', '198.51.100.7')).statusCode).toBe(400);
+    expect((await get('/api/v1/info', '203.0.113.5')).statusCode).toBe(200);
   });
 
   it('returns only to this application', () => {
@@ -436,6 +448,13 @@ describe('signing out from the provider', () => {
     expect((await logout(w, 'x', { 'content-type': 'application/json' })).statusCode).toBe(400);
     expect((await logout(w, 'x'.repeat(70_000))).statusCode).toBe(400);
     expect((await b.info()).authenticated).toBe(true);
+  });
+
+  it('has a limit of its own', async () => {
+    const w = await makeApp(settings());
+    for (let i = 0; i < SIGN_OUTS_PER_MINUTE; i++) if ((await logout(w, 'x')).statusCode !== 400) throw new Error(`Request ${i} was not refused`);
+    const res = await logout(w, await logoutToken({ sid: 'sid-1' }));
+    expect([res.statusCode, res.json()]).toEqual([429, { error: 'rate_limited' }]);
   });
 
   it('answers 503 when the keys do not come, and 404 without single sign-on', async () => {
