@@ -14,8 +14,14 @@ export interface Config {
   clientDir: string | null;
   /** 32-byte key that encrypts stored endpoint and judge credentials (AES-256-GCM); null: no credentials can be stored. */
   secretKey: Buffer | null;
-  /** When set, every API request needs this token (as a bearer token, or a session started with it). */
+  /** Programs send this as a bearer token and have the rights of an administrator. Also for the first sign-in. */
   adminToken: string | null;
+  /** The code that makes the first administrator, given beforehand; null: the server makes one and writes it to the log. */
+  setupCode: string | null;
+  /** Exactly one reverse proxy is in front: the last address of X-Forwarded-For is the person's own. */
+  trustProxy: boolean;
+  /** How long the entries of the audit log are kept. */
+  auditRetentionDays: number;
   cookieSecure: boolean;
   /** Host names the app answers to (DNS rebinding protection); empty: see allowedHostsFor. */
   allowedHosts: string[];
@@ -99,6 +105,12 @@ function publicUrlOf(value: string | undefined, errors: string[]): string | null
   return v;
 }
 
+export function databasePath(env: NodeJS.ProcessEnv): string {
+  const path = env.DATABASE_PATH?.trim();
+  if (path === ':memory:') return path;
+  return resolve(path || (env.NODE_ENV === 'production' ? `/data/${APP_ID}.db` : `.local/${APP_ID}.db`));
+}
+
 /** Reads the settings. Throws with every problem listed, so the server refuses to start half-configured. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === 'production';
@@ -111,6 +123,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const adminToken = secret(env, 'ADMIN_TOKEN', errors) || null;
   if (adminToken && adminToken.length < 16) errors.push('ADMIN_TOKEN must be at least 16 characters long');
+  const setupCode = secret(env, 'SETUP_CODE', errors) || null;
+  if (setupCode && setupCode.length < 8) errors.push('SETUP_CODE must be at least 8 characters long');
   let endpointAllowList: AllowList = { hosts: [], cidrs: [] };
   try {
     endpointAllowList = parseAllowList(env.ENDPOINT_ALLOW_LIST ?? '');
@@ -120,13 +134,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config: Config = {
     host: env.HOST?.trim() || '127.0.0.1',
     port: int('PORT', env.PORT, 8080, 1, 65535, errors),
-    databasePath:
-      env.DATABASE_PATH?.trim() === ':memory:'
-        ? ':memory:'
-        : resolve(env.DATABASE_PATH?.trim() || (production ? `/data/${APP_ID}.db` : `.local/${APP_ID}.db`)),
+    databasePath: databasePath(env),
     clientDir: env.CLIENT_DIR === '' ? null : resolve(env.CLIENT_DIR ?? '../dist'),
     secretKey,
     adminToken,
+    setupCode,
+    trustProxy: bool(env.TRUST_PROXY, false),
+    auditRetentionDays: int('AUDIT_RETENTION_DAYS', env.AUDIT_RETENTION_DAYS, 365, 1, 3650, errors),
     cookieSecure: bool(env.COOKIE_SECURE, false),
     allowedHosts: (env.ALLOWED_HOSTS ?? '')
       .split(',')

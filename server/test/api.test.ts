@@ -25,7 +25,7 @@ describe('API basics', () => {
     const { app } = await makeApp();
     expect((await call(app, 'GET', '/healthz')).json()).toEqual({ status: 'ok' });
     const info = (await call(app, 'GET', '/api/v1/info')).json();
-    expect(info).toMatchObject({ app: 'rag-quality-studio', authRequired: false, authenticated: true, judgeEnabled: false, secretsAvailable: true, allowPrivateNetworks: false });
+    expect(info).toMatchObject({ app: 'rag-quality-studio', authRequired: false, authenticated: true, signIn: 'open', person: null, judgeEnabled: false, secretsAvailable: true, allowPrivateNetworks: false });
     expect(info.installationId).toMatch(/^[0-9a-f-]{36}$/);
     const doc = (await call(app, 'GET', '/api/v1/openapi.json')).json();
     expect(doc.openapi).toBe('3.1.0');
@@ -71,7 +71,7 @@ describe('API basics', () => {
     const anon = await call(app, 'GET', '/api/v1/datasets');
     expect(anon.statusCode).toBe(401);
     expect(anon.headers['www-authenticate']).toContain('Bearer');
-    expect((await call(app, 'GET', '/api/v1/info')).json()).toMatchObject({ authRequired: true, authenticated: false, installationId: '' });
+    expect((await call(app, 'GET', '/api/v1/info')).json()).toMatchObject({ authRequired: true, authenticated: false, signIn: 'token', permissions: [], installationId: '' });
     // A program with the bearer token needs no CSRF header.
     const created = await app.inject({
       method: 'POST',

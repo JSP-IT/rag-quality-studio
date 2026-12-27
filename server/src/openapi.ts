@@ -1,6 +1,9 @@
 // The OpenAPI 3.1 description of /api/v1, served at /api/v1/openapi.json and written to api/openapi.json by
 // `npm run openapi` (CI lints that file with vacuum and the tests check that it matches this module).
 
+import { ROLES } from './domain/roles.ts';
+import type { Access } from './security/access.ts';
+
 type Json = Record<string, unknown>;
 
 const ref = (name: string): Json => ({ $ref: `#/components/schemas/${name}` });
@@ -28,6 +31,7 @@ const EXAMPLE_DATASET = {
   judgeAuthorised: false,
   judgeAuthorisedAt: null,
   demo: false,
+  createdBy: null,
   questionCount: 12,
   version: 3,
   createdAt: '2026-12-18T09:00:00.000Z',
@@ -59,6 +63,12 @@ const EXAMPLE_ERROR = {
   issues: [{ path: 'expectedSources', message: 'An answerable question needs at least one expected source' }],
 };
 
+const role = str('Level: viewer reads, auditor also sees people and the audit log, operator reads and works, admin does everything.', { enum: [...ROLES] });
+const personName = str('Name.', { minLength: 1, maxLength: 200 });
+const email = str('Email address; upper and lower case are the same.', { format: 'email', maxLength: 254 });
+const password = str('At least 10 characters.', { minLength: 10, maxLength: 200 });
+const createdBy = nullable(str('The person who made it; null when it was made without signing in or with the administrator token.'));
+
 const schemas: Record<string, Json> = {
   Error: obj(
     {
@@ -75,16 +85,92 @@ const schemas: Record<string, Json> = {
       app: str('The app id.', { const: 'rag-quality-studio' }),
       version: str('The app version.'),
       installationId: str('The installation id; empty for callers that are not signed in.'),
-      authRequired: bool('Whether the API needs the admin token (ADMIN_TOKEN is set).'),
+      authRequired: bool('Whether one has to sign in: ADMIN_TOKEN or SETUP_CODE is set, or the first administrator has been made.'),
       authenticated: bool('Whether this caller may use the API.'),
+      signIn: str(
+        'How people sign in: open (nobody does), setup (the first administrator is still to be made with the setup code), token (with ADMIN_TOKEN, until the first administrator has been made) or password.',
+        { enum: ['open', 'setup', 'token', 'password'] },
+      ),
+      person: nullable(
+        obj(
+          { id: str('Stable UUID.', { format: 'uuid' }), name: str('Name.'), email: str('Email address.'), role },
+          ['id', 'name', 'email', 'role'],
+          'The person who is signed in.',
+        ),
+      ),
+      permissions: arr({ type: 'string', enum: ['read', 'work', 'audit', 'admin'] }, 'What the caller may do.'),
       judgeEnabled: bool('Whether model-based answer evaluation can be used (JUDGE_ENABLED).'),
       secretsAvailable: bool('Whether credentials can be stored (SECRET_KEY is set).'),
       allowPrivateNetworks: bool('Whether endpoints on private networks and loopback are allowed.'),
     },
-    ['app', 'version', 'installationId', 'authRequired', 'authenticated', 'judgeEnabled', 'secretsAvailable', 'allowPrivateNetworks'],
+    ['app', 'version', 'installationId', 'authRequired', 'authenticated', 'signIn', 'person', 'permissions', 'judgeEnabled', 'secretsAvailable', 'allowPrivateNetworks'],
     'What the web interface needs to know about this installation.',
   ),
-  SessionInput: obj({ token: str('The admin token.', { minLength: 1 }) }, ['token'], 'Signing in with the admin token.'),
+  SessionInput: {
+    description: 'Signing in with an email address and a password, or with the administrator token until the first administrator has been made.',
+    anyOf: [
+      obj({ email: str('Email address.', { maxLength: 254 }), password: str('Password.', { maxLength: 200 }) }, ['email', 'password'], 'A person.'),
+      obj({ token: str('The administrator token (ADMIN_TOKEN).', { minLength: 1 }) }, ['token'], 'The administrator token.'),
+    ],
+  },
+  SetupInput: obj(
+    { code: str('The setup code; not needed with the administrator token.', { maxLength: 200 }), name: personName, email, password },
+    ['name', 'email', 'password'],
+    'The first administrator.',
+  ),
+  PersonInput: obj({ name: personName, email, role, closed: bool('Whether the account is closed.') }, ['name', 'email', 'role'], 'New details of a person.'),
+  NewPersonInput: obj({ name: personName, email, role, password }, ['name', 'email', 'role', 'password'], 'A person to add.'),
+  Person: obj(
+    {
+      id: str('Stable UUID.', { format: 'uuid' }),
+      email: str('Email address, in lower case.'),
+      name: str('Name.'),
+      role,
+      closed: bool('A closed account cannot sign in.'),
+      version: int('Version, also sent as the ETag.', { minimum: 1 }),
+      createdAt: str('Created.', { format: 'date-time' }),
+      updatedAt: str('Last changed.', { format: 'date-time' }),
+    },
+    ['id', 'email', 'name', 'role', 'closed', 'version', 'createdAt', 'updatedAt'],
+    'A person who can sign in.',
+  ),
+  PasswordInput: obj({ password }, ['password'], 'A new password.'),
+  OwnPasswordInput: obj({ current: str('The password that is in use now.', { maxLength: 200 }), password }, ['current', 'password'], 'A new password for oneself.'),
+  AuditEntry: obj(
+    {
+      id: int('Number of the entry; a later entry has a bigger one.'),
+      at: str('When.', { format: 'date-time' }),
+      actorKind: str('Who: a person, the administrator token, anyone while nobody signs in, or a command on the server.', { enum: ['person', 'token', 'open', 'command'] }),
+      actorId: nullable({ type: 'string' }),
+      actorName: str('Name of the person at that time.'),
+      address: str('Network address of the request.'),
+      action: str('What was done, such as dataset.deleted.', { examples: ['dataset.deleted'] }),
+      targetId: nullable({ type: 'string' }),
+      targetName: str('Name of the target at that time.'),
+      details: { type: 'object', description: 'What changed, without passwords, credentials or the text of questions.', additionalProperties: true },
+    },
+    ['id', 'at', 'actorKind', 'actorId', 'actorName', 'address', 'action', 'targetId', 'targetName', 'details'],
+    'An entry of the audit log.',
+  ),
+  ServerSettings: obj(
+    {
+      publicUrl: nullable({ type: 'string' }),
+      allowedHosts: arr({ type: 'string' }, 'ALLOWED_HOSTS.'),
+      trustProxy: bool('TRUST_PROXY.'),
+      cookieSecure: bool('Whether the session cookie is sent over HTTPS only.'),
+      adminTokenSet: bool('Whether ADMIN_TOKEN is set.'),
+      secretKeySet: bool('Whether SECRET_KEY is set.'),
+      allowPrivateNetworks: bool('ALLOW_PRIVATE_NETWORKS.'),
+      endpointAllowList: arr({ type: 'string' }, 'ENDPOINT_ALLOW_LIST.'),
+      maxTimeoutMs: int('Longest time limit of an endpoint.'),
+      maxResponseBytes: int('Biggest response that is read.'),
+      judgeEnabled: bool('JUDGE_ENABLED.'),
+      auditRetentionDays: int('How long the audit log is kept, in days.'),
+      sessionHours: int('How long a session lasts, in hours.'),
+    },
+    ['publicUrl', 'allowedHosts', 'trustProxy', 'cookieSecure', 'adminTokenSet', 'secretKeySet', 'allowPrivateNetworks', 'endpointAllowList', 'maxTimeoutMs', 'maxResponseBytes', 'judgeEnabled', 'auditRetentionDays', 'sessionHours'],
+    'The settings of the server, which are environment variables. Values of secrets are never given.',
+  ),
   ExpectedSource: obj(
     { id: str('Source identifier as the RAG system returns it.', { minLength: 1, maxLength: 500 }), grade: int('Relevance grade, 3 = most relevant.', { minimum: 1, maximum: 3 }) },
     ['id', 'grade'],
@@ -111,12 +197,13 @@ const schemas: Record<string, Json> = {
       judgeAuthorised: bool('Whether the content may be sent to a configured model.'),
       judgeAuthorisedAt: nullable(str('When the authorisation was given.', { format: 'date-time' })),
       demo: bool('Demo data.'),
+      createdBy,
       questionCount: int('Number of questions.', { minimum: 0 }),
       version: int('Version, also sent as the ETag.', { minimum: 1 }),
       createdAt: str('Created.', { format: 'date-time' }),
       updatedAt: str('Last changed.', { format: 'date-time' }),
     },
-    ['id', 'name', 'description', 'language', 'sourceIdPattern', 'judgeAuthorised', 'judgeAuthorisedAt', 'demo', 'questionCount', 'version', 'createdAt', 'updatedAt'],
+    ['id', 'name', 'description', 'language', 'sourceIdPattern', 'judgeAuthorised', 'judgeAuthorisedAt', 'demo', 'createdBy', 'questionCount', 'version', 'createdAt', 'updatedAt'],
     'An evaluation dataset.',
   ),
   QuestionInput: obj(
@@ -357,11 +444,12 @@ const schemas: Record<string, Json> = {
       summary: nullable(ref('RunSummary')),
       error: nullable({ type: 'string' }),
       demo: bool('Demo data.'),
+      createdBy,
       createdAt: str('Created.', { format: 'date-time' }),
       startedAt: nullable(str('Started.', { format: 'date-time' })),
       finishedAt: nullable(str('Finished.', { format: 'date-time' })),
     },
-    ['id', 'datasetId', 'datasetName', 'endpointId', 'endpoint', 'judgeId', 'judgeName', 'label', 'status', 'kValues', 'concurrency', 'progress', 'summary', 'error', 'demo', 'createdAt', 'startedAt', 'finishedAt'],
+    ['id', 'datasetId', 'datasetName', 'endpointId', 'endpoint', 'judgeId', 'judgeName', 'label', 'status', 'kValues', 'concurrency', 'progress', 'summary', 'error', 'demo', 'createdBy', 'createdAt', 'startedAt', 'finishedAt'],
     'An evaluation run.',
   ),
   RunResult: obj(
@@ -445,7 +533,7 @@ const schemas: Record<string, Json> = {
       app: str('App id.'),
       appVersion: str('App version.'),
       exportedAt: str('Time of export.', { format: 'date-time' }),
-      users: arr({ type: 'object' }, 'Always empty: the app has no user accounts.'),
+      users: arr({ type: 'object' }, 'Always empty: people, their passwords and the audit log are not exported.'),
       data: { type: 'object', description: 'Datasets, endpoints, judges and runs, without credentials or demo data.' },
       counts: { type: 'object', description: 'Record counts.', additionalProperties: { type: 'integer' } },
     },
@@ -455,11 +543,12 @@ const schemas: Record<string, Json> = {
   ImportResult: obj({ imported: { type: 'object', description: 'Imported records.', additionalProperties: { type: 'integer' } } }, ['imported'], 'Result of an import.'),
 };
 
-for (const name of ['Dataset', 'Question', 'Endpoint', 'Judge', 'Run', 'RunResult']) {
+const PLURALS: Record<string, string> = { RunResult: 'results', Person: 'people', AuditEntry: 'entries of the audit log' };
+for (const name of ['Dataset', 'Question', 'Endpoint', 'Judge', 'Run', 'RunResult', 'Person', 'AuditEntry']) {
   schemas[`${name}Page`] = obj(
     { items: arr(ref(name), 'The page.'), nextCursor: nullable(str('Pass as cursor for the next page; null on the last page.')) },
     ['items', 'nextCursor'],
-    `A page of ${name === 'RunResult' ? 'results' : `${name.toLowerCase()}s`}.`,
+    `A page of ${PLURALS[name] ?? `${name.toLowerCase()}s`}.`,
   );
 }
 
@@ -470,13 +559,13 @@ const errorResponse = (description: string): Json => ({
 
 const responses: Record<string, Json> = {
   BadRequest: errorResponse('Invalid input (validation, invalid_json, unsupported_format, invalid_csv).'),
-  Unauthorized: errorResponse('The admin token is required (unauthorized).'),
-  Forbidden: errorResponse('Missing X-Requested-With header on a cookie or unauthenticated change (forbidden), or a host name that is not allowed.'),
+  Unauthorized: errorResponse('Sign in first (unauthorized), or the password or token is wrong.'),
+  Forbidden: errorResponse('The level of the person does not allow it (not_allowed, not_own_work), the X-Requested-With header is missing on a change that has no bearer token (forbidden), or the host name is not allowed.'),
   NotFound: errorResponse('Not found.'),
   Conflict: errorResponse('Conflicts with the current state (see the code).'),
   PreconditionFailed: errorResponse('If-Match does not match the current version (version_mismatch).'),
   TooLarge: errorResponse('The body is too large.'),
-  RateLimited: errorResponse('Too many requests; see Retry-After.'),
+  RateLimited: errorResponse('Too many requests; see Retry-After. Too many wrong passwords, codes or tokens (too_many_attempts): try again after 15 minutes.'),
 };
 
 const parameters: Record<string, Json> = {
@@ -519,11 +608,28 @@ interface Op {
   responseContent?: Json;
   errors?: string[];
   security?: Json[];
+  /** Who may use it; the tests compare it with what the server asks. Default: `accessOf`. */
+  access?: Access;
 }
+
+const ADMIN_TAGS = ['endpoints', 'judges', 'admin', 'people'];
+const accessOf = (o: Op): Access => o.access ?? (o.security ? 'public' : /^(get|list|export|compare)/.test(o.id) ? 'read' : ADMIN_TAGS.includes(o.tag) ? 'admin' : 'work');
+const LEVELS: Record<Access, string> = {
+  public: '',
+  signedIn: ' Level: any.',
+  read: ' Level: any.',
+  work: ' Level: operator or administrator.',
+  audit: ' Level: auditor or administrator.',
+  admin: ' Level: administrator.',
+};
 
 function op(o: Op): Json {
   const write = o.body !== undefined || /^(create|update|delete|put|import|test|cancel|post)/.test(o.id);
-  const errs = o.errors ?? ['BadRequest', 'Unauthorized', 'Forbidden'];
+  const access = accessOf(o);
+  const errs = [...(o.errors ?? ['BadRequest', 'Unauthorized', 'Forbidden'])];
+  // Every level reads; anything else can be refused because of the level.
+  if (!['public', 'signedIn', 'read'].includes(access) && !errs.includes('Forbidden')) errs.push('Forbidden');
+  if (!access.startsWith('p') && !errs.includes('Unauthorized')) errs.push('Unauthorized');
   const errorCodes: Record<string, string> = {
     BadRequest: '400',
     Unauthorized: '401',
@@ -543,11 +649,12 @@ function op(o: Op): Json {
     tags: [o.tag],
     operationId: o.id,
     summary: o.summary,
-    description: o.description,
+    description: o.description + LEVELS[access],
+    'x-access': access,
     ...(o.security ? { security: o.security } : {}),
     parameters: [...(o.params ?? []).map(p), p('AcceptLanguage'), ...(write ? [p('XRequestedWith')] : [])],
     ...(o.body ? { requestBody: { required: true, description: 'The request body.', content: content(o.body, o.bodyExample) } } : {}),
-    responses: Object.fromEntries([[status, success], ...errs.map((e) => [errorCodes[e]!, r(e)])]),
+    responses: Object.fromEntries([[status, success], ...errs.map((e) => [errorCodes[e]!, r(e)] as [string, Json]).sort((a, b) => a[0].localeCompare(b[0]))]),
   };
 }
 
@@ -567,7 +674,7 @@ export function openApiDocument(version: string): Json {
         id: 'getOpenApi',
         tag: 'meta',
         summary: 'This document',
-        description: 'The OpenAPI 3.1 description of this API. Needs no token.',
+        description: 'The OpenAPI 3.1 description of this API. Needs no signing in.',
         security: [],
         response: { type: 'object' },
         responseDescription: 'The OpenAPI document.',
@@ -579,10 +686,104 @@ export function openApiDocument(version: string): Json {
         id: 'getInfo',
         tag: 'meta',
         summary: 'Installation info',
-        description: 'Version, settings that change the interface, and whether the caller is signed in. Needs no token.',
+        description: 'Version, settings that change the interface, who is signed in and what they may do. Needs no signing in.',
         security: [],
         response: ref('AppInfo'),
         errors: [],
+      }),
+    },
+    '/setup': {
+      post: op({
+        id: 'postSetup',
+        tag: 'people',
+        summary: 'Make the first administrator',
+        description:
+          'Needs the setup code (SETUP_CODE, or the one that the server wrote to its log), or the administrator token as a bearer token or a session. Signs the new administrator in. From then on everybody signs in. Refused with 409 already_set_up afterwards. 10 requests a minute.',
+        security: [],
+        body: ref('SetupInput'),
+        bodyExample: { summary: 'The first administrator', value: { code: 'given-in-SETUP_CODE', name: 'Aino Example', email: 'aino@example.com', password: 'a long password' } },
+        status: '201',
+        response: ref('Person'),
+        responseDescription: 'Made and signed in.',
+        errors: ['BadRequest', 'Forbidden', 'Conflict', 'RateLimited'],
+      }),
+    },
+    '/me/password': {
+      put: op({
+        id: 'putOwnPassword',
+        tag: 'people',
+        summary: 'Change the own password',
+        description: 'Needs the present password (400 current_password). Ends the other sessions of the person.',
+        access: 'signedIn',
+        body: ref('OwnPasswordInput'),
+        status: '204',
+        responseDescription: 'Changed.',
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict', 'RateLimited'],
+      }),
+    },
+    '/people': {
+      get: op({ id: 'listPeople', tag: 'people', summary: 'List people', description: 'Newest first, closed accounts too.', access: 'audit', params: ['Limit', 'Cursor'], response: ref('PersonPage') }),
+      post: op({
+        id: 'createPerson',
+        tag: 'people',
+        summary: 'Add a person',
+        description: 'Nothing is sent by email: give the password to the person yourself. The first administrator is made with POST /setup (409 setup_required).',
+        body: ref('NewPersonInput'),
+        bodyExample: { summary: 'An auditor', value: { name: 'Eero Example', email: 'eero@example.com', role: 'auditor', password: 'a long password' } },
+        status: '201',
+        response: ref('Person'),
+        responseHeaders: etag,
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict'],
+      }),
+    },
+    '/people/{id}': {
+      parameters: [p('Id')],
+      get: op({ id: 'getPerson', tag: 'people', summary: 'Get a person', description: 'One person.', access: 'audit', response: ref('Person'), responseHeaders: etag, errors: ['Unauthorized', 'NotFound'] }),
+      put: op({
+        id: 'updatePerson',
+        tag: 'people',
+        summary: 'Change a person',
+        description: 'Name, email address, level, and closing or opening the account; all of it takes effect at once. The last administrator who can sign in cannot be closed or given another level (409 last_admin).',
+        params: ['IfMatch'],
+        body: ref('PersonInput'),
+        response: ref('Person'),
+        responseHeaders: etag,
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'PreconditionFailed'],
+      }),
+    },
+    '/people/{id}/password': {
+      parameters: [p('Id')],
+      put: op({
+        id: 'putPersonPassword',
+        tag: 'people',
+        summary: 'Give a person a new password',
+        description: 'Ends the sessions of the person.',
+        body: ref('PasswordInput'),
+        status: '204',
+        responseDescription: 'Changed.',
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound'],
+      }),
+    },
+    '/audit': {
+      get: op({
+        id: 'listAudit',
+        tag: 'people',
+        summary: 'The audit log',
+        description: 'Who did what, to what and when, newest first. Entries cannot be changed; those older than AUDIT_RETENTION_DAYS are removed.',
+        access: 'audit',
+        params: ['Limit', 'Cursor'],
+        response: ref('AuditEntryPage'),
+      }),
+    },
+    '/settings': {
+      get: op({
+        id: 'getSettings',
+        tag: 'people',
+        summary: 'Settings of the server',
+        description: 'What the environment variables say, without the values of secrets.',
+        access: 'audit',
+        response: ref('ServerSettings'),
+        errors: ['Unauthorized'],
       }),
     },
     '/session': {
@@ -590,12 +791,12 @@ export function openApiDocument(version: string): Json {
         id: 'postSession',
         tag: 'meta',
         summary: 'Sign in',
-        description: 'Starts a session of the web interface with the admin token (an HttpOnly, SameSite=Strict cookie). 10 requests a minute.',
+        description: 'Starts a session of the web interface (an HttpOnly, SameSite=Strict cookie, 12 hours). After the first administrator has been made, ADMIN_TOKEN is only for programs, as a bearer token, and is refused here (409 token_for_programs). 10 requests a minute, and at most 10 wrong attempts in 15 minutes.',
         security: [],
         body: ref('SessionInput'),
         status: '204',
         responseDescription: 'Signed in.',
-        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'RateLimited'],
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict', 'RateLimited'],
       }),
       delete: op({ id: 'deleteSession', tag: 'meta', summary: 'Sign out', description: 'Ends the session of the web interface.', security: [], status: '204', responseDescription: 'Signed out.', errors: ['Forbidden'] }),
     },
@@ -653,7 +854,7 @@ export function openApiDocument(version: string): Json {
         id: 'deleteDataset',
         tag: 'datasets',
         summary: 'Delete a dataset',
-        description: 'Deletes the dataset, its questions and its runs. Refused while a run of it is in progress.',
+        description: 'Deletes the dataset, its questions and its runs. Refused while a run of it is in progress. An operator can delete only a dataset that is their own and has no runs of others (403 not_own_work).',
         params: ['IfMatch'],
         status: '204',
         responseDescription: 'Deleted.',
@@ -896,7 +1097,7 @@ export function openApiDocument(version: string): Json {
         id: 'deleteRun',
         tag: 'runs',
         summary: 'Delete a run',
-        description: 'Refused while the run is in progress.',
+        description: 'Refused while the run is in progress. An operator can delete only their own runs (403 not_own_work).',
         status: '204',
         responseDescription: 'Deleted.',
         errors: ['Unauthorized', 'Forbidden', 'NotFound', 'Conflict'],
@@ -978,8 +1179,9 @@ export function openApiDocument(version: string): Json {
       get: op({
         id: 'exportInstallation',
         tag: 'admin',
+        access: 'admin',
         summary: 'Export everything',
-        description: 'All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials or demo data.',
+        description: 'All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials, people, the audit log or demo data.',
         response: ref('ExportDocument'),
         errors: ['Unauthorized'],
       }),
@@ -1004,7 +1206,7 @@ export function openApiDocument(version: string): Json {
       version,
       summary: 'Evaluation datasets, RAG endpoint adapters, runs, comparisons and reports.',
       description:
-        'The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. Without ADMIN_TOKEN the API needs no credentials (bind it to localhost or put it behind an authenticating proxy); with ADMIN_TOKEN send it as a bearer token. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.',
+        'The versioned API of RAG Quality Studio. It follows the JSP-IT interoperability standard 1.0.0: stable UUIDs, cursor pages, errors with a stable code and a message in the language of Accept-Language, ETag and If-Match on records, and unknown request fields ignored. A program sends ADMIN_TOKEN as a bearer token, which gives the rights of an administrator; people sign in to the web interface. Until ADMIN_TOKEN or SETUP_CODE is set or the first administrator has been made, the API needs no credentials: keep it on localhost. Metric scores describe retrieval and citation behaviour; they do not prove that answers are factually accurate.',
       license: { name: 'MIT', identifier: 'MIT' },
       contact: { name: 'RAG Quality Studio', url: 'https://github.com/JSP-IT/rag-quality-studio' },
     },
@@ -1012,6 +1214,7 @@ export function openApiDocument(version: string): Json {
     security: [{ bearer: [] }, { session: [] }, {}],
     tags: [
       { name: 'meta', description: 'This document, installation info and sessions.' },
+      { name: 'people', description: 'People and their levels, the audit log and the settings of the server.' },
       { name: 'datasets', description: 'Evaluation datasets.' },
       { name: 'questions', description: 'Questions with expected sources.' },
       { name: 'endpoints', description: 'RAG endpoints: the REST and fixture adapters.' },
@@ -1030,7 +1233,7 @@ export function openApiDocument(version: string): Json {
         Candidate: { name: 'candidate', in: 'query', required: true, description: 'The candidate run id.', schema: { type: 'string' } },
       },
       securitySchemes: {
-        bearer: { type: 'http', scheme: 'bearer', description: 'The admin token (ADMIN_TOKEN), when set.' },
+        bearer: { type: 'http', scheme: 'bearer', description: 'The administrator token (ADMIN_TOKEN), when set: every right of an administrator.' },
         session: { type: 'apiKey', in: 'cookie', name: 'rqs_session', description: 'The session of the web interface.' },
       },
     },

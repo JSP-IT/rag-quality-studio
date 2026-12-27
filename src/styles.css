@@ -1,6 +1,6 @@
-/* Light and dark follow the device's setting. Every text colour meets WCAG AA contrast on its background in both. */
+/* data-theme is set by public/theme-init.js and src/preferences.ts. Print is always light. Every text colour meets WCAG AA contrast on its background in both. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f4f6fa;
   --surface: #ffffff;
   --surface-2: #f0f3f8;
@@ -40,8 +40,9 @@
   background: var(--bg);
 }
 
-@media screen and (prefers-color-scheme: dark) {
-  :root {
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
     --bg: #11151d;
     --surface: #181e29;
     --surface-2: #202837;
@@ -871,6 +872,27 @@ progress {
   width: 100%;
   height: 1rem;
   accent-color: var(--primary);
+}
+
+/* A form that the person may read but not change */
+
+fieldset.plain-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.account-link {
+  color: var(--text);
+}
+
+.signin-language {
+  justify-self: end;
+}
+
+.nowrap {
+  white-space: nowrap;
 }
 
 /* Status messages */

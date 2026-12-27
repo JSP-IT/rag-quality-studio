@@ -91,7 +91,8 @@ are written with a leading `'`. Every row is checked before anything is added.
   their ids, versions and times.
 - **Never contains credentials.** Store them again after an import.
 - Leaves out the demo.
-- `users` is always empty: the studio has no user accounts (one administrator token per installation).
+- `users` is always empty: people, their passwords and the audit log are not exported. Copy the data volume to back them up.
+- An import keeps no maker of the datasets and runs (`createdBy` is `null`), so only administrators can delete them.
 - An import is accepted only into an **empty** installation (no datasets, endpoints, language models or runs, the
   demo included: remove it first; otherwise `409 not_empty`), is checked completely first and is written all or nothing. It keeps the
   ids, versions and times, so exporting again gives the same document apart from `exportedAt`.

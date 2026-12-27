@@ -18,18 +18,25 @@ and what you have to do when you deploy it. For reporting a vulnerability see [S
 
 - The server listens on **127.0.0.1** by default (`HOST`). The Docker image listens on all interfaces inside the
   container, and [compose.yaml](../compose.yaml) publishes the port on 127.0.0.1 only.
-- With `ADMIN_TOKEN` (at least 16 characters, or `ADMIN_TOKEN_FILE`) every API request needs either
-  `Authorization: Bearer <token>` or a session from signing in on the web page. The session is a random token in an
-  `HttpOnly`, `SameSite=Strict` cookie (`Secure` with `COOKIE_SECURE=true`); only its hash is kept in memory, it
-  expires after 12 hours, and signing in is limited to 10 attempts a minute. Tokens are compared in constant time.
-- Without `ADMIN_TOKEN` anyone who can reach the port has full access. The server logs a warning when it listens
-  beyond localhost without a token. **Set `ADMIN_TOKEN` as soon as anyone but you can reach the app**, or put an
-  authenticating reverse proxy in front of it.
+- **Signing in begins** when the first administrator is made, or from the first start with `SETUP_CODE` or `ADMIN_TOKEN`.
+  Before that anyone who can reach the port has full access, and the server logs a warning when it listens beyond localhost.
+  **Set `SETUP_CODE` as soon as anyone but you can reach the app.** What each level may do is in
+  [people-and-levels.md](people-and-levels.md).
+- Then every API request needs a session from signing in on the web page, or `Authorization: Bearer <ADMIN_TOKEN>` (at
+  least 16 characters, or `ADMIN_TOKEN_FILE`). Every endpoint names the right it needs, the server refuses to start with one
+  that does not, and the level of the person is read from the database on every request.
+- The session is a random token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` with `COOKIE_SECURE=true`). Only its hash
+  is stored, and it expires after 12 hours. Signing out, closing the account and a new password end it.
+- Passwords have at least 10 characters and are stored as scrypt hashes. Signing in is limited to 10 requests a minute from one
+  address, and stops for 15 minutes after 10 wrong attempts for an address or an account. The answer and its time are the same
+  whether the account exists or not. Tokens and codes are compared in constant time.
+- Behind a proxy set `TRUST_PROXY=true`, so that these limits are per person and not for everyone together. Only the address that
+  the proxy itself added is used.
 - Every request that changes something (and is not authorised by a bearer token) needs the header
   `X-Requested-With: rag-quality-studio`. Browsers cannot send it across sites without permission, so this blocks
   cross-site request forgery.
 - **Host names** are checked against DNS rebinding: the server answers only requests for `ALLOWED_HOSTS`, else the
-  host of `PUBLIC_URL`, else (with `ADMIN_TOKEN`) any host, else only `localhost`, `127.0.0.1` and `[::1]`. Others get
+  host of `PUBLIC_URL`, else (when signing in is needed) any host, else only `localhost`, `127.0.0.1` and `[::1]`. Others get
   `403 forbidden_host`.
 
 ## Credentials
@@ -92,7 +99,9 @@ Datasets, CSV and JSON imports, fixture documents and every endpoint response ar
   it). The HTML reports escape every value.
 - CSV exports protect cells that a spreadsheet would run as a formula.
 - Request bodies are limited in size (1 MiB; 20 MiB for dataset, question and endpoint imports; 100 MiB for an
-  installation import). Signing in, loading the demo and testing an endpoint are rate limited per client address.
+  installation import). One client address can send 1,200 requests a
+  minute, whether they are allowed or not, so tokens cannot be tried without end. Signing in, loading the demo and testing
+  an endpoint have lower limits of their own.
 
 ## Browser protection
 
@@ -107,10 +116,11 @@ Downloaded HTML reports have their own policy that allows no scripts and no exte
 
 1. Keep the default binding to localhost, or put the studio behind a **reverse proxy with HTTPS**.
 2. Set `SECRET_KEY` (from a file or a secret store; back it up) if you store credentials.
-3. Set `ADMIN_TOKEN` as soon as anyone but you can reach the studio, and `COOKIE_SECURE=true` behind HTTPS.
+3. Set `SETUP_CODE` and make the first administrator as soon as anyone but you can reach the studio. Behind HTTPS set
+   `COOKIE_SECURE=true`, and behind one proxy `TRUST_PROXY=true`.
 4. Set `PUBLIC_URL` (or `ALLOWED_HOSTS`) to the address people use.
 5. Allow private networks or list hosts only for the systems you evaluate.
-6. Back up the data volume; the export does not contain credentials.
+6. Back up the data volume; the export does not contain credentials, people or the audit log.
 
 Example reverse proxy (Caddy):
 
@@ -120,12 +130,13 @@ rag-quality.example.com {
 }
 ```
 
-with `PUBLIC_URL=https://rag-quality.example.com`, `COOKIE_SECURE=true` and `ADMIN_TOKEN` set. nginx:
+with `PUBLIC_URL=https://rag-quality.example.com`, `COOKIE_SECURE=true`, `TRUST_PROXY=true` and `SETUP_CODE` set. nginx:
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     client_max_body_size 110m;
 }
 ```

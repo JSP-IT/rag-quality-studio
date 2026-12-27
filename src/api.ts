@@ -2,14 +2,18 @@
 // requires against cross-site requests; the session cookie is HttpOnly and sent by the browser.
 import type {
   AppInfo,
+  AuditEntry,
   Comparison,
   Dataset,
   Endpoint,
   Judge,
   Language,
+  Person,
   Question,
+  Role,
   Run,
   RunResult,
+  ServerSettings,
 } from '../server/src/domain/types.ts';
 
 export type * from '../server/src/domain/types.ts';
@@ -44,10 +48,10 @@ export function setApiLanguage(value: Language): void {
   language = value;
 }
 
-/** Called when the server answers 401, so the app can show the sign-in page. */
-let onUnauthorized: () => void = () => undefined;
-export function setUnauthorizedHandler(handler: () => void): void {
-  onUnauthorized = handler;
+/** Called when the session has ended (401) or the level does not allow something (403): what the page knows is old. */
+let onRefused: (signedOut: boolean) => void = () => undefined;
+export function setRefusedHandler(handler: (signedOut: boolean) => void): void {
+  onRefused = handler;
 }
 
 interface Options {
@@ -76,7 +80,8 @@ export async function request<T>(method: string, path: string, options: Options 
   }
   if (!response.ok) {
     const err = (data ?? {}) as { error?: string; message?: string; issues?: ApiIssue[] };
-    if (response.status === 401 && path !== '/session') onUnauthorized();
+    if (response.status === 401 && path !== '/session') onRefused(true);
+    if (err.error === 'not_allowed') onRefused(false);
     throw new ApiError(response.status, err.error ?? 'internal', err.message ?? response.statusText, err.issues ?? []);
   }
   return data as T;
@@ -125,8 +130,17 @@ const q = encodeURIComponent;
 
 export const api = {
   info: () => request<AppInfo>('GET', '/info'),
-  signIn: (token: string) => request<void>('POST', '/session', { body: { token } }),
+  signIn: (body: { token: string } | { email: string; password: string }) => request<void>('POST', '/session', { body }),
   signOut: () => request<void>('DELETE', '/session'),
+  setup: (body: { code: string; name: string; email: string; password: string }) => request<Person>('POST', '/setup', { body }),
+  changeOwnPassword: (current: string, password: string) => request<void>('PUT', '/me/password', { body: { current, password } }),
+
+  people: () => all<Person>('/people'),
+  createPerson: (body: { name: string; email: string; role: Role; password: string }) => request<Person>('POST', '/people', { body }),
+  updatePerson: (id: string, body: Pick<Person, 'name' | 'email' | 'role' | 'closed'>, version: number) => request<Person>('PUT', `/people/${q(id)}`, { body, version }),
+  resetPassword: (id: string, password: string) => request<void>('PUT', `/people/${q(id)}/password`, { body: { password } }),
+  audit: (cursor: string | null) => request<Page<AuditEntry>>('GET', `/audit?limit=50${cursor ? `&cursor=${q(cursor)}` : ''}`),
+  serverSettings: () => request<ServerSettings>('GET', '/settings'),
 
   datasets: () => all<Dataset>('/datasets'),
   dataset: (id: string) => request<Dataset>('GET', `/datasets/${q(id)}`),

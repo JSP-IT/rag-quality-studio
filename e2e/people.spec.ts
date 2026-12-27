@@ -1,0 +1,163 @@
+// People, levels and the audit log, and the language and the theme that are shared under one parent domain. These need a
+// server where people sign in, so the file starts one of its own beside the open server of app.spec.ts.
+import type { ChildProcess } from 'node:child_process';
+import { expect, test, type Page } from '@playwright/test';
+import { axe, startServer, watchErrors } from './server';
+
+test.skip(Boolean(process.env.E2E_BASE_URL), 'needs the built server');
+// The tests go on from each other: the first makes the administrator.
+test.describe.configure({ mode: 'serial' });
+test.use({ bypassCSP: true });
+
+const port = Number(process.env.E2E_PORT ?? 3312) + 1;
+// Browsers take every name under .localhost to this computer.
+const url = `http://rag.workbench.localhost:${port}/`;
+const PASSWORD = 'a long password';
+let server: ChildProcess;
+
+test.beforeAll(async () => {
+  server = await startServer(port, { SETUP_CODE: 'browser-test-code' });
+});
+test.afterAll(() => void server?.kill());
+
+async function signIn(page: Page, email: string, password = PASSWORD) {
+  await page.goto(url);
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+}
+const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+
+test('the first administrator is made with the setup code and adds an operator', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(url);
+  await expect(page.getByRole('heading', { level: 1, name: 'Make the first administrator' })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page.getByLabel('Setup code').fill('browser-test-code');
+  await page.getByLabel('Name').fill('Aino Example');
+  await page.getByLabel('Email address').fill('aino@example.com');
+  await page.getByLabel('New password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('New password again').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Make administrator' }).click();
+  await expect(page.getByRole('link', { name: 'My account: Aino Example' })).toBeVisible();
+
+  await menu(page, 'People');
+  await page.getByRole('button', { name: 'Add a person' }).click();
+  await page.getByLabel('Name').fill('Onni Example');
+  await page.getByLabel('Email address').fill('onni@example.com');
+  await page.getByLabel('Level', { exact: true }).selectOption('operator');
+  await page.getByLabel('New password').fill(PASSWORD);
+  expect(await axe(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Add a person' }).click();
+  await expect(page.getByRole('row', { name: /Onni Example/ })).toContainText('Operator');
+  expect(errors).toEqual([]);
+});
+
+test('an operator works, and loses the rights when the level changes', async ({ page, browser }) => {
+  await signIn(page, 'onni@example.com');
+  await expect(page.getByRole('link', { name: 'People' })).toHaveCount(0);
+  await menu(page, 'Datasets');
+  await page.getByRole('button', { name: 'New dataset' }).click();
+  await page.getByLabel('Name').fill('Garden centre FAQ');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('button', { name: 'Add question' })).toBeVisible();
+  const dataset = page.url();
+
+  const context = await browser.newContext({ bypassCSP: true });
+  const admin = await context.newPage();
+  await signIn(admin, 'aino@example.com');
+  await menu(admin, 'People');
+  await admin.getByRole('button', { name: 'Edit Onni Example' }).click();
+  await admin.getByLabel('Level', { exact: true }).selectOption('auditor');
+  await admin.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByRole('row', { name: /Onni Example/ })).toContainText('Auditor');
+
+  // The open page tries what it still shows, is refused and then shows what the new level may do.
+  await page.getByRole('button', { name: 'Add question' }).click();
+  await page.getByLabel('Question', { exact: true }).fill('When are you open?');
+  await page.getByLabel('Source id 1').fill('hours');
+  await page.getByRole('button', { name: 'Save' }).first().click();
+  await expect(page.getByRole('link', { name: 'Audit log' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add question' })).toHaveCount(0);
+
+  await menu(page, 'Audit log');
+  await expect(page.getByRole('row', { name: /Changed a person.*Onni Example.*Operator → Auditor/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Onni Example.*Created a dataset.*Garden centre FAQ/ })).toBeVisible();
+
+  // Closing the account ends the session at once.
+  await admin.getByRole('button', { name: 'Edit Onni Example' }).click();
+  await admin.getByLabel('The account is closed').check();
+  await admin.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByRole('row', { name: /Onni Example/ })).toContainText('Closed');
+  await page.goto(dataset);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await page.getByLabel('Email address').fill('onni@example.com');
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await context.close();
+});
+
+test('the password changes on the page of the own account', async ({ page }) => {
+  await signIn(page, 'aino@example.com');
+  await page.getByRole('link', { name: 'My account: Aino Example' }).click();
+  for (const [current, next] of [[PASSWORD, 'another long password'], ['another long password', PASSWORD]] as const) {
+    await page.getByLabel('Present password').fill(current);
+    await page.getByLabel('New password', { exact: true }).fill(next);
+    await page.getByLabel('New password again').fill(next);
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page.getByLabel('Present password')).toHaveValue('');
+  }
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
+test('the language and the theme go between two applications of one domain', async ({ context, page }) => {
+  const cookie = async () => (await context.cookies()).find((c) => c.name === 'workbench_preferences');
+  await signIn(page, 'aino@example.com');
+  await page.getByLabel('Language', { exact: true }).first().selectOption('fi');
+  expect(await cookie()).toBeUndefined();
+
+  // The start page would make this cookie.
+  const share = (value: string) => context.addCookies([{ name: 'workbench_preferences', value, domain: '.workbench.localhost', path: '/' }]);
+  await share('language=en&theme=dark&domain=workbench.localhost');
+  await page.goto(`${url}#/settings`);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+
+  await page.getByLabel('Theme').selectOption('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(new URLSearchParams((await cookie())!.value).get('theme')).toBe('light');
+  expect((await cookie())!.domain).toBe('.workbench.localhost');
+
+  await share('language=fi&theme=dark&domain=workbench.localhost');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { level: 1, name: 'Asetukset' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const language of ['en', 'fi'] as const) {
+    test(`the pages of people have no accessibility violations (${theme}, ${language})`, async ({ page, context }) => {
+      await context.addCookies([{ name: 'workbench_preferences', value: `language=${language}&theme=${theme}&domain=workbench.localhost`, domain: '.workbench.localhost', path: '/' }]);
+      await page.goto(url);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const found = (await axe(page)).map((v) => `sign-in: ${v}`);
+      await page.locator('input[type=email]').fill('aino@example.com');
+      await page.locator('input[type=password]').fill(PASSWORD);
+      await page.locator('button[type=submit]').click();
+      await expect(page.getByRole('navigation')).toBeVisible();
+      for (const route of ['#/people', '#/audit', '#/account', '#/settings']) {
+        await page.goto(`${url}${route}`);
+        await page.waitForLoadState('networkidle');
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        found.push(...(await axe(page)).map((v) => `${route}: ${v}`));
+      }
+      expect(found).toEqual([]);
+    });
+  }
+}

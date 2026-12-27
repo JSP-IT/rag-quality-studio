@@ -50,6 +50,9 @@ smoke test.
   proves answers are correct.
 - **API:** a change to the API needs `server/src/openapi.ts`, `npm run openapi` (the test compares
   `api/openapi.json`) and a note in the changelog. Keep `/api/v1` backwards compatible.
+- **Levels:** every route is registered with `needs(...)`, the right it requires, and `server/test/people.test.ts` lists them
+  all, so a new route is added there too. Something that changes data writes an entry to the audit log with `ctx.record`, with a
+  text for the action in both languages, and without credentials or the text of questions.
 - **Formats:** a change to a file format needs a new `formatVersion` when old readers would misread it, an update of
   [docs/export-formats.md](docs/export-formats.md) and, for the demo, `npm run samples`.
 - **Security:** every outgoing request goes through the guarded transport (`server/src/adapters/transport.ts`);

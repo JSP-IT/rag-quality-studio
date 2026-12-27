@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ApiError, type AppInfo, type Language } from '../api';
+import { ApiError, type AppInfo, type Permission } from '../api';
 import { useI18n } from '../i18n';
+import type { Preferences } from '../preferences';
 
 // Small shared building blocks: page header, notices, fields, badges, data loading and status messages.
 
@@ -81,7 +82,19 @@ export function Field({ label, hint, children, className }: FieldProps) {
   );
 }
 
-export function Checkbox({ label, checked, onChange, hint, disabled }: { label: ReactNode; checked: boolean; onChange: (value: boolean) => void; hint?: ReactNode; disabled?: boolean }) {
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+  hint,
+  disabled,
+}: {
+  label: ReactNode;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  hint?: ReactNode;
+  disabled?: boolean;
+}) {
   const id = useId();
   return (
     <div className="check">
@@ -174,10 +187,8 @@ export function useToast(): (message: string) => void {
 }
 
 /** What every page needs to know about the server and the user's choices. */
-export interface AppState {
+export interface AppState extends Preferences {
   info: AppInfo;
-  language: Language;
-  setLanguage: (language: Language) => void;
   reloadInfo: () => void;
 }
 
@@ -187,4 +198,27 @@ export function useAppState(): AppState {
   const state = useContext(AppStateContext);
   if (!state) throw new Error('AppStateContext missing');
   return state;
+}
+
+/** What the person may do. The server decides; the page only hides what would be refused. */
+export function useCan(): (permission: Permission) => boolean {
+  const { info } = useAppState();
+  return (permission) => info.permissions.includes(permission);
+}
+
+/** Whether the person may delete this work: administrators all, operators their own. */
+export function useCanDelete(work: { createdBy: string | null }): boolean {
+  const { info } = useAppState();
+  const can = useCan();
+  return can('admin') || (can('work') && work.createdBy !== null && work.createdBy === info.person?.id);
+}
+
+export function NotAllowed() {
+  const { t } = useI18n();
+  return (
+    <>
+      <h1>{t('notAllowed.title')}</h1>
+      <p>{t('notAllowed.text')}</p>
+    </>
+  );
 }

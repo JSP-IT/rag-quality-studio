@@ -27,9 +27,9 @@ the React web interface as static files. It has no other services, no queue and 
 | `server/src/domain` | The data model shared with the web interface (`types.ts`, types only) and the validation of every API body (`validation.ts`, zod) |
 | `server/src/eval` | The metrics as **pure functions**: retrieval (`retrieval.ts`), citation checks (`citations.ts`), abstention detection (`abstention.ts`), the run summary (`aggregate.ts`) and baseline-versus-candidate comparison (`compare.ts`). A lint rule forbids imports of the database, the network, adapters or the server here, so the figures depend only on their inputs |
 | `server/src/adapters` | Turning a question into a response: the REST adapter (`rest.ts`: request template, `mapping.ts`: response mapping, `json-path.ts`), the fixture adapter, the OpenAI-compatible language-model client (`judge.ts`) and the guarded HTTP transport (`transport.ts`) |
-| `server/src/security` | The SSRF guard (`ssrf.ts`), credential encryption (`crypto.ts`), redaction of secrets from texts (`redact.ts`) and sign-in sessions (`sessions.ts`) |
+| `server/src/security` | The SSRF guard (`ssrf.ts`), credential encryption (`crypto.ts`), redaction of secrets from texts (`redact.ts`), passwords, the limit of attempts, sessions (`sessions.ts`) and who may do what (`access.ts`, with the levels in `domain/roles.ts`) |
 | `server/src/db` | Opening the SQLite file, the schema migrations and transactions |
-| `server/src/services` | The repository (`store.ts`), the run executor (`runner.ts`), the demo, CSV, dataset and installation import and export, and the sample files |
+| `server/src/services` | The repository (`store.ts`), people (`people.ts`), the audit log (`audit.ts`), the run executor (`runner.ts`), the demo, CSV, dataset and installation import and export, and the sample files |
 | `server/src/reports` | The downloadable reports and their texts in English and Finnish |
 | `server/src/routes` | The HTTP API; `openapi.ts` describes it |
 | `src` | The web interface: pages, components, the API client and the texts (`src/i18n`) |
@@ -52,7 +52,8 @@ Comparisons are computed on request from the stored results of two finished runs
 ## Data model
 
 SQLite tables: `installation` (the installation id), `datasets`, `questions`, `endpoints` (settings as JSON, the
-encrypted credential apart), `judges`, `runs` (with the endpoint snapshot and the summary as JSON) and `run_results`.
+encrypted credential apart), `judges`, `runs` (with the endpoint snapshot and the summary as JSON), `run_results`, `people`, `sessions` (hashes
+of the session tokens) and `audit_log` (a trigger refuses changes).
 Every record has a random UUID, a `version` that grows with each change (the API's `ETag` and `If-Match`) and
 creation and change times. Deleting a dataset deletes its runs; deleting an endpoint or a language model keeps its
 runs and their snapshots.
@@ -67,6 +68,9 @@ runs and their snapshots.
   the record changed.
 - Authentication: `Authorization: Bearer <ADMIN_TOKEN>` or the session cookie; non-`GET` requests from the browser need
   `X-Requested-With: rag-quality-studio`.
+- Every route is registered with the right it needs (`needs('read' | 'work' | 'audit' | 'admin' | 'signedIn' | 'public')`); the
+  server does not start with a route that has none. A change and its entry in the audit log are written in one transaction
+  (`ctx.record`).
 
 ## Web interface
 

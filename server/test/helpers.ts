@@ -1,12 +1,14 @@
 import type { FastifyInstance, InjectOptions } from 'fastify';
-import { buildApp, type AppDeps } from '../src/app.ts';
+import { buildApp, type ApiRoute, type AppDeps } from '../src/app.ts';
 import { testConfig, type Config } from '../src/config.ts';
 import type { AppContext } from '../src/context.ts';
 import { openDatabase } from '../src/db/database.ts';
+import type { Role } from '../src/domain/roles.ts';
+import { SESSION_COOKIE } from '../src/security/sessions.ts';
 
 export const TEST_KEY = Buffer.alloc(32, 7);
 
-export async function makeApp(config: Partial<Config> = {}, deps: Partial<AppDeps> = {}): Promise<{ app: FastifyInstance; ctx: AppContext }> {
+export async function makeApp(config: Partial<Config> = {}, deps: Partial<AppDeps> = {}): Promise<{ app: FastifyInstance; ctx: AppContext; routes: ApiRoute[] }> {
   const db = openDatabase(':memory:');
   return buildApp({ config: testConfig({ secretKey: TEST_KEY, ...config }), db, ...deps });
 }
@@ -45,5 +47,16 @@ export function fixtureEndpoint(responses: { ref: string; response?: unknown; er
         responses: responses.map((r) => ({ match: { ref: r.ref }, ...(r.response ? { response: r.response } : {}), ...(r.error ? { error: r.error } : {}) })),
       },
     },
+  };
+}
+
+/** Adds a person and signs in, past the slow password hash. `call` sends a request as that person. */
+export function signedIn(app: FastifyInstance, ctx: AppContext, role: Role, name: string = role) {
+  const person = ctx.people.create({ email: `${name.toLowerCase().replace(/\W+/g, '.')}@example.com`, name, role, passwordHash: null });
+  const cookie = `${SESSION_COOKIE}=${ctx.sessions.create(person.id)}`;
+  return {
+    person,
+    cookie,
+    call: (method: InjectOptions['method'], url: string, payload?: unknown, headers: Record<string, string> = {}) => call(app, method, url, payload, { cookie, ...headers }),
   };
 }

@@ -15,7 +15,8 @@ precision@k, hit rate, nDCG), whether the answer **cites** them correctly (malfo
 missing), and whether it **declines** the questions it should not answer. Run the same dataset against a **baseline**
 and a **candidate** (a new embedding model, chunking, reranker or prompt) and see exactly **which questions
 regressed**. Reports download as **JSON, CSV and a self-contained HTML page**. The interface is in **English and
-Finnish** (*RAG-laadunvarmistus*), in light and dark.
+Finnish** (*RAG-laadunvarmistus*), in light and dark. Alone on your own computer you need no account; for a team, people **sign in** as
+viewers, auditors, operators or administrators, and an **audit log** tells who did what.
 
 Everything stays on your own server: one Node.js process with an SQLite file, no external services and no telemetry.
 Endpoint credentials are encrypted at rest and never shown again. Scoring answers with a language model is
@@ -39,6 +40,7 @@ Endpoint credentials are encrypted at rest and never shown again. Scoring answer
 - [Optional answer evaluation with a language model](#optional-answer-evaluation-with-a-language-model)
 - [Reports, exports and backups](#reports-exports-and-backups)
 - [Demo and sample files](#demo-and-sample-files)
+- [People and levels](#people-and-levels)
 - [Configuration](#configuration)
 - [Deployment](#deployment)
 - [API](#api)
@@ -70,10 +72,12 @@ Endpoint credentials are encrypted at rest and never shown again. Scoring answer
   with retrieval, citations, abstention and the optional model-based scores in separate sections.
 - **Optional, subjective answer evaluation** through any OpenAI-compatible chat completions endpoint, only when the
   server allows it, the dataset authorises it and a run asks for it.
+- **People and levels:** no sign-in on your own computer until you want it; then email and password, four levels (viewer,
+  auditor, operator, administrator) and an **audit log** that nobody can change through the application.
 - **Security first:** SSRF protection checked at connect time, time and size limits, encrypted credentials, CSRF and
   DNS rebinding protection, a strict Content-Security-Policy, localhost by default.
 - **Demo** with an invented company, two simulated systems and finished runs, in the language you use.
-- **English and Finnish**, light and dark, keyboard accessible (WCAG 2.2 AA checked with axe in both themes).
+- **English and Finnish**; light, dark or the device's theme; keyboard accessible (WCAG 2.2 AA checked with axe in both themes).
 
 ## Screenshots
 
@@ -86,7 +90,7 @@ Endpoint credentials are encrypted at rest and never shown again. Scoring answer
 | ![A REST endpoint's request and response mapping](docs/screenshots/endpoint.png) | ![The overview](docs/screenshots/overview.png) |
 | A REST endpoint: request template, credential header and response mapping | The overview with the demo and the latest runs |
 | ![The comparison in the dark theme](docs/screenshots/comparison-dark.png) | ![A run in the dark theme](docs/screenshots/run-dark.png) |
-| The dark theme follows the device setting | A run in the dark theme |
+| The dark theme | A run in the dark theme |
 | ![The comparison in Finnish](docs/screenshots/fi/comparison.png) | ![The questions of a comparison in Finnish](docs/screenshots/fi/comparison-questions.png) |
 | RAG-laadunvarmistus: the interface in Finnish | The same comparison in Finnish |
 
@@ -127,7 +131,8 @@ npm run build
 npm start                          # http://127.0.0.1:8080
 ```
 
-Choose **Load demo** on the overview to see a finished comparison.
+Choose **Load demo** on the overview to see a finished comparison. Nobody signs in yet: that begins when you make the
+first administrator under **People** (see [People and levels](#people-and-levels)).
 
 ## Using the studio
 
@@ -205,6 +210,23 @@ not expected, a malformed id, a timeout and a question it should have declined. 
 [samples/](samples) has the same data as files, in English and Finnish: `dataset-*.json`, `questions-*.csv` and the
 two fixtures `fixture-baseline-*.json` and `fixture-candidate-*.json`.
 
+## People and levels
+
+On your own computer the studio works without signing in. **Signing in begins when you make the first administrator**
+under *People* with the setup code that the server wrote to its log (`docker compose logs app`), or from the first start if
+you set `SETUP_CODE` or `ADMIN_TOKEN`. After that everybody signs in with an email address and a password, and
+administrators add the others.
+
+| Level | May |
+|---|---|
+| Viewer | Read datasets, endpoints (without credentials), runs, comparisons and reports |
+| Auditor | The same, and also the audit log, the people and the server settings. Changes nothing |
+| Operator | Also make and change datasets, start and cancel runs, and delete their own work |
+| Administrator | Everything: also endpoints, credentials, language models, backup, the demo and people |
+
+The whole table, a forgotten password, the audit log, updating from version 0.1 and sharing the language and the theme with
+other applications: [docs/people-and-levels.md](docs/people-and-levels.md).
+
 ## Configuration
 
 All settings are environment variables. Secrets can also come from a file (`NAME_FILE`).
@@ -215,7 +237,10 @@ All settings are environment variables. Secrets can also come from a file (`NAME
 | `PORT` | `8080` | Port |
 | `DATABASE_PATH` | `.local/rag-quality-studio.db` in the working directory (`server/` with the npm scripts); `/data/rag-quality-studio.db` when `NODE_ENV=production` | The SQLite file (`:memory:` for tests) |
 | `SECRET_KEY` / `SECRET_KEY_FILE` | none | 32 bytes as base64 (`openssl rand -base64 32`) or 64 hex characters. Encrypts stored credentials; without it credentials cannot be stored |
-| `ADMIN_TOKEN` / `ADMIN_TOKEN_FILE` | none | At least 16 characters. When set, the API needs it as a bearer token or a signed-in session |
+| `ADMIN_TOKEN` / `ADMIN_TOKEN_FILE` | none | At least 16 characters. A bearer token for programs with the rights of an administrator. When set, everybody signs in; people use the token itself until the first administrator has been made |
+| `SETUP_CODE` / `SETUP_CODE_FILE` | made at start and written to the log | At least 8 characters. The code for making the first administrator. When set, everybody signs in from the first start, and the code is not logged |
+| `AUDIT_RETENTION_DAYS` | `365` | How long the audit log is kept, 1–3650 days |
+| `TRUST_PROXY` | `false` | `true` when exactly one reverse proxy is in front: the limit of sign-in attempts and the audit log then use the person's own address |
 | `PUBLIC_URL` | none | The address people use, such as `https://rag-quality.example.com`; its host is accepted |
 | `ALLOWED_HOSTS` | none | Comma-separated host names the server answers to (instead of `PUBLIC_URL`'s host) |
 | `COOKIE_SECURE` | `false` | `true` behind HTTPS |
@@ -233,9 +258,9 @@ The server refuses to start with an invalid setting and lists every problem.
 
 - **Default: localhost only.** The server binds to 127.0.0.1, and `compose.yaml` publishes the container's port on
   127.0.0.1. On a workstation that is all you need.
-- **For a team,** put it behind a reverse proxy with HTTPS and set `ADMIN_TOKEN`, `PUBLIC_URL` and
-  `COOKIE_SECURE=true`. Without `ADMIN_TOKEN` anyone who can reach the port can use the studio and its stored
-  credentials; the server warns about this at start.
+- **For a team,** put it behind a reverse proxy with HTTPS and set `SETUP_CODE`, `PUBLIC_URL`,
+  `COOKIE_SECURE=true` and `TRUST_PROXY=true`, then make the first administrator. Until someone has to sign in, anyone who
+  can reach the port can use the studio and its stored credentials; the server warns about this at start.
 - Back up the `/data` volume and keep `SECRET_KEY` safe.
 - The image (`ghcr.io/jsp-it/rag-quality-studio:<version>`, `linux/amd64` and `linux/arm64`) runs as an unprivileged
   user, works with a read-only root filesystem and has a health check (`/healthz`).
@@ -255,7 +280,9 @@ The web interface uses the same REST API that scripts and CI pipelines can use, 
 | `/runs`, `/runs/{id}`, `/runs/{id}/results`, `/runs/{id}/cancel`, `/runs/{id}/report` | Start, follow, cancel and report runs |
 | `/comparisons`, `/comparisons/report` | Baseline versus candidate |
 | `/judges`, `/judges/{id}`, `/judges/{id}/secret` | Language models for the optional evaluation |
-| `/demo`, `/export`, `/import`, `/info`, `/session` | Demo, backup, server information, sign-in |
+| `/people`, `/people/{id}`, `/people/{id}/password`, `/me/password` | People, levels and passwords |
+| `/audit`, `/settings` | The audit log and the server settings, without secrets |
+| `/demo`, `/export`, `/import`, `/info`, `/setup`, `/session` | Demo, backup, server information, the first administrator, sign-in |
 
 For example, a CI job can start a run and fail when it regresses:
 
@@ -270,20 +297,20 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" \
 
 RAG Quality Studio adopts areas 1, 2, 3, 7, 8, 9 and 10 of the
 [JSP-IT application interoperability standard](https://github.com/JSP-IT-Solutions-Group/.github/blob/main/docs/interoperability/README.md),
-version **1.0.0**. It has one administrator token instead of user accounts, so area 4 (OpenID Connect) is not adopted;
+version **1.0.0**. People sign in with accounts of the studio itself, so area 4 (OpenID Connect) is not adopted;
 put an authenticating reverse proxy in front if you need single sign-on. It sends **no events or webhooks** (area 5)
 and does not accept an `Idempotency-Key` (area 6): loading the demo again replaces it and imports are all or nothing,
 so those can be repeated safely, but creating a record twice creates two.
 
 | Area | In RAG Quality Studio | Tests |
 |---|---|---|
-| 1. Independent deployment | One process with its own SQLite file, no other service needed; secrets also from files (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`); a `linux/amd64` and `linux/arm64` image with OCI labels, a release archive and running from source | The Docker smoke test and the arm64 build in CI; `server/test/api.test.ts`: *serves health, info and the OpenAPI document* |
+| 1. Independent deployment | One process with its own SQLite file, no other service needed; secrets also from files (`SECRET_KEY_FILE`, `ADMIN_TOKEN_FILE`, `SETUP_CODE_FILE`); a `linux/amd64` and `linux/arm64` image with OCI labels, a release archive and running from source | The Docker smoke test and the arm64 build in CI; `server/test/api.test.ts`: *serves health, info and the OpenAPI document* |
 | 2. REST APIs | `/api/v1`, OpenAPI 3.1 at `/api/v1/openapi.json` linted with vacuum (warnings fail); errors as `{"error", "message", "issues"}` with stable codes and messages in the `Accept-Language` language; cursor paging; `ETag` and `If-Match` with `412`; bearer authentication | `server/test/openapi.test.ts` (*is committed as api/openapi.json*, *has examples that validate against their schemas*, *matches the responses of the running app*); `server/test/api.test.ts`: *answers errors with a stable code and a translated message*, *creates, pages, versions and deletes*; the *OpenAPI lint* CI job |
 | 3. Identifiers | App id `rag-quality-studio`; a random installation id (`/api/v1/info`); every record has a random UUID and a version; the backup keeps ids | `server/test/api.test.ts`: *creates, pages, versions and deletes*, *round-trips the whole installation and refuses a non-empty target* |
 | 7. Data import and export | Versioned envelopes (`format`, `formatVersion`, `app`, `appVersion`) for datasets, fixtures, the installation export and reports; newer versions and unknown formats refused; checked completely before writing; CSV in each language's convention with formula protection ([docs/export-formats.md](docs/export-formats.md)) | `server/test/api.test.ts`: *exports and imports datasets as JSON and CSV*, *round-trips the whole installation and refuses a non-empty target*; `server/test/samples.test.ts` |
 | 8. Finnish and English | Every page, message, error, CSV heading and report in both languages; `lang` follows the choice; numbers and dates with `Intl` | `test/i18n.test.ts` (the same keys and placeholders, also in the report texts); `e2e`: *works in Finnish* and the accessibility checks in both languages |
 | 9. Accessibility and user interface | WCAG 2.2 AA as the target, in light and dark; keyboard operation, skip link, labelled controls, status messages for screen readers; regressions marked in words, not only colour | `e2e`: *has no accessibility violations* (axe-core, WCAG 2.0/2.1 A and AA and 2.2 AA, on every page in both themes and languages), *the HTML reports have no accessibility violations*, *works with the keyboard* |
-| 10. Security, privacy and tenant isolation | One team per installation; localhost by default; admin token, `HttpOnly` `SameSite=Strict` sessions, CSRF header, host check; encrypted, write-only credentials; SSRF guard at connect time; limits; strict CSP; untrusted input validated and escaped; datasets sent only to the chosen endpoint, and to a model only with explicit authorisation | `server/test/security.test.ts`, `server/test/transport.test.ts`; `server/test/api.test.ts`: *never returns, logs or exports a stored credential*, *refuses changes without the CSRF header and unknown host names*, *requires the admin token when it is set*; `e2e`: untrusted text stays text in the page and the HTML report |
+| 10. Security, privacy and tenant isolation | One team per installation; localhost by default; people with four levels and an audit log, an administrator token for programs, `HttpOnly` `SameSite=Strict` sessions, CSRF header, host check; encrypted, write-only credentials; SSRF guard at connect time; limits; strict CSP; untrusted input validated and escaped; datasets sent only to the chosen endpoint, and to a model only with explicit authorisation | `server/test/security.test.ts`, `server/test/transport.test.ts`; `server/test/api.test.ts`: *never returns, logs or exports a stored credential*, *refuses changes without the CSRF header and unknown host names*, *requires the admin token when it is set*; `server/test/people.test.ts`: *gives … exactly its own rights* (every endpoint for every level); `e2e`: untrusted text stays text in the page and the HTML report |
 
 The automated accessibility check is not an audit.
 
@@ -317,7 +344,8 @@ guarded transport), `server/src/security`, `server/src/services` (storage, runne
 
 ## Security
 
-- Localhost by default; `ADMIN_TOKEN` for anything wider, ideally behind HTTPS.
+- Localhost by default; people sign in for anything wider, ideally behind HTTPS. Passwords are stored as scrypt hashes, and
+  the server checks the level of every request.
 - Credentials encrypted with AES-256-GCM, never returned, logged, exported or put into reports.
 - Outgoing requests: only `http`/`https`, private, loopback, link-local and metadata addresses refused after name
   resolution (configurable), no redirects, time and size limits.

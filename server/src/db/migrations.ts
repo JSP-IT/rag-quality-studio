@@ -123,4 +123,50 @@ CREATE TABLE run_results (
 CREATE INDEX run_results_run ON run_results (run_id, position, id);
 `,
   },
+  {
+    version: 2,
+    name: 'people, sessions and the audit log',
+    sql: `
+CREATE TABLE people (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL,
+  password_hash TEXT,
+  role TEXT NOT NULL CHECK (role IN ('viewer', 'auditor', 'operator', 'admin')),
+  closed INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX people_email ON people (lower(email));
+
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY,
+  person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX sessions_person ON sessions (person_id);
+
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  actor_kind TEXT NOT NULL,
+  actor_id TEXT,
+  actor_name TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  target_id TEXT,
+  target_name TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX audit_log_at ON audit_log (at);
+CREATE TRIGGER audit_log_unchanged BEFORE UPDATE ON audit_log BEGIN
+  SELECT RAISE(ABORT, 'The audit log cannot be changed');
+END;
+
+ALTER TABLE datasets ADD COLUMN created_by TEXT;
+ALTER TABLE runs ADD COLUMN created_by TEXT;
+`,
+  },
 ];

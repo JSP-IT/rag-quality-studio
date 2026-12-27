@@ -58,6 +58,7 @@ function run(id: string, results: RunResult[]): { run: Run; results: RunResult[]
       summary: summarise(results, K, null),
       error: null,
       demo: false,
+      createdBy: null,
       createdAt: '2026-12-18T10:00:00.000Z',
       startedAt: null,
       finishedAt: null,

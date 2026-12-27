@@ -13,7 +13,8 @@ describe('routes', () => {
     expect(parseRoute('#/runs/new?dataset=d1')).toEqual({ page: 'newRun', datasetId: 'd1' });
     expect(parseRoute('#/runs/r1')).toEqual({ page: 'run', id: 'r1' });
     expect(parseRoute('#/compare?baseline=a&candidate=b')).toEqual({ page: 'compare', baseline: 'a', candidate: 'b' });
-    expect(parseRoute('#/settings')).toEqual({ page: 'settings' });
+    for (const page of ['people', 'audit', 'account', 'settings']) expect(parseRoute(`#/${page}`)).toEqual({ page });
+    expect(parseRoute('#/people/x')).toEqual({ page: 'notFound' });
     expect(parseRoute('#/nothing/here')).toEqual({ page: 'notFound' });
   });
 

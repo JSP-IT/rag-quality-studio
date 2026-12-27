@@ -1,32 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
-
-const require = createRequire(import.meta.url);
-const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-
-/** Console errors and Content-Security-Policy violations fail the test. */
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(String(e)));
-  return errors;
-}
+import { axe, watchErrors } from './server';
 
 async function loadDemo(page: Page, language: 'en' | 'fi' = 'en') {
   await page.goto('./');
   if (language === 'fi') await page.getByLabel('Language').selectOption('fi');
   await page.getByRole('button', { name: language === 'fi' ? /Lataa esittely/ : /Load demo/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: language === 'fi' ? 'Perustaso ja ehdokas' : 'Baseline versus candidate' })).toBeVisible({ timeout: 30_000 });
-}
-
-async function axe(page: Page): Promise<string[]> {
-  await page.addScriptTag({ content: AXE });
-  return page.evaluate(async () => {
-    const w = window as unknown as { axe: { run: (ctx: Document, opts: object) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } };
-    const result = await w.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
-    return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-  });
 }
 
 test.beforeEach(async ({ page }) => {

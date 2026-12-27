@@ -7,7 +7,7 @@ import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import { APP_VERSION } from '../src/config.ts';
 import { openApiDocument } from '../src/openapi.ts';
-import { call, fixtureEndpoint, makeApp, QUESTION } from './helpers.ts';
+import { call, fixtureEndpoint, makeApp, QUESTION, signedIn } from './helpers.ts';
 
 type Json = Record<string, unknown>;
 const doc = openApiDocument(APP_VERSION) as Json & { paths: Record<string, Record<string, Json>>; components: Json };
@@ -31,13 +31,15 @@ describe('OpenAPI document', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(doc);
   });
 
-  it('describes every route of the API', async () => {
-    const { app } = await makeApp();
-    const routes = app.printRoutes({ commonPrefix: false });
-    for (const path of Object.keys(doc.paths)) {
-      const route = `/api/v1${path}`.replace(/\{(\w+)\}/g, ':$1');
-      expect(routes.replace(/[│├└─ ]+/g, '\n')).toContain(route.split('/').pop()!);
-    }
+  it('describes every route of the API and who may use it', async () => {
+    const { routes } = await makeApp();
+    const real = routes.filter((r) => r.method !== 'HEAD' && !r.url.includes('*')).map((r) => `${r.method} ${r.url}: ${r.access}`);
+    const described = Object.entries(doc.paths).flatMap(([path, item]) =>
+      Object.entries(item)
+        .filter(([method]) => method !== 'parameters')
+        .map(([method, op]) => `${method.toUpperCase()} /api/v1${path.replace(/\{(\w+)\}/g, ':$1')}: ${op['x-access']}`),
+    );
+    expect(described.sort()).toEqual(real.sort());
   });
 
   it('has examples that validate against their schemas', () => {
@@ -90,6 +92,12 @@ describe('OpenAPI document', () => {
     expectValid('DatasetDocument', (await call(app, 'GET', `/api/v1/datasets/${ds.id}/export`)).json());
     expectValid('ExportDocument', (await call(app, 'GET', '/api/v1/export')).json());
     expectValid('Error', (await call(app, 'GET', '/api/v1/runs/missing')).json());
-    expectValid('DemoResult', (await call(app, 'POST', '/api/v1/demo', { language: 'en' })).json());
+    const admin = signedIn(app, ctx, 'admin');
+    expectValid('AppInfo', (await admin.call('GET', '/api/v1/info')).json());
+    expectValid('Person', (await admin.call('GET', `/api/v1/people/${admin.person.id}`)).json());
+    expectValid('PersonPage', (await admin.call('GET', '/api/v1/people')).json());
+    expectValid('AuditEntryPage', (await admin.call('GET', '/api/v1/audit')).json());
+    expectValid('ServerSettings', (await admin.call('GET', '/api/v1/settings')).json());
+    expectValid('DemoResult', (await admin.call('POST', '/api/v1/demo', { language: 'en' })).json());
   });
 });

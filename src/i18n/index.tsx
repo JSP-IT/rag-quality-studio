@@ -17,28 +17,6 @@ export function translator(language: Language): Translate {
   };
 }
 
-const STORAGE_KEY = 'rag-quality-studio.language';
-
-/** The saved language, else the browser's: Finnish for Finnish browsers, otherwise English. */
-export function initialLanguage(): Language {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === 'fi' || saved === 'en') return saved;
-  } catch {
-    // Storage can be off; fall back to the browser's language.
-  }
-  const languages = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language]);
-  return languages.some((l) => l?.toLowerCase().startsWith('fi')) ? 'fi' : 'en';
-}
-
-export function saveLanguage(language: Language): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, language);
-  } catch {
-    // Not saved; the choice lasts until the page is reloaded.
-  }
-}
-
 interface I18n {
   language: Language;
   t: Translate;

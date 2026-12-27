@@ -69,14 +69,14 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, path: string): T 
  * Imports a dataset document as a new dataset with new ids. The authorisation to send the dataset to a model is never
  * imported: it is given again in this installation.
  */
-export function importDatasetDocument(store: Store, body: unknown): Dataset {
+export function importDatasetDocument(store: Store, body: unknown, createdBy?: string): Dataset {
   const doc = checkEnvelope(body, DATASET_FORMAT);
   const dataset = parseOrThrow(datasetInput, { ...(doc.dataset as object), judgeAuthorised: false }, 'dataset');
   if (!Array.isArray(doc.questions)) throw new HttpError(400, 'validation', undefined, [{ path: 'questions', message: 'Expected a list' }]);
   if (doc.questions.length > 5000) throw new HttpError(400, 'validation', undefined, [{ path: 'questions', message: 'At most 5000 questions' }]);
   const questions = doc.questions.map((q, i) => parseOrThrow(questionInput, q, `questions.${i}`));
   return transaction(store.db, () => {
-    const created = store.createDataset(dataset);
+    const created = store.createDataset(dataset, { createdBy });
     store.importQuestions(created.id, questions);
     return store.requireDataset(created.id);
   });
