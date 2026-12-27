@@ -21,7 +21,7 @@ import { parseRoute, paths, sectionOf, useHash, type Route, type Section } from 
 
 export function App() {
   const preferences = usePreferences();
-  const { language } = preferences;
+  const { language, setLanguage } = preferences;
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
@@ -34,6 +34,8 @@ export function App() {
     api.info().then(
       (value) => {
         if (!active) return;
+        // The address of the sign-in asked for a language. It holds as if the person had chosen it here.
+        if (value.language) setLanguage(value.language);
         setInfo(value);
         setError(null);
       },
@@ -42,7 +44,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [tick]);
+  }, [tick, setLanguage]);
 
   useEffect(() => {
     // The session ended, or an administrator changed the level: ask the server what holds now.
@@ -105,7 +107,9 @@ function Shell() {
   }, [hash]);
 
   async function signOut() {
-    await api.signOut().catch(() => undefined);
+    const answer = await api.signOut().catch(() => undefined);
+    // The single sign-on ends too, and the person returns from there.
+    if (answer?.signOutUrl) return window.location.assign(answer.signOutUrl);
     reloadInfo();
     toast(t('auth.signedOut'));
   }

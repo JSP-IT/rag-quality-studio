@@ -131,7 +131,8 @@ const q = encodeURIComponent;
 export const api = {
   info: () => request<AppInfo>('GET', '/info'),
   signIn: (body: { token: string } | { email: string; password: string }) => request<void>('POST', '/session', { body }),
-  signOut: () => request<void>('DELETE', '/session'),
+  /** After single sign-on the answer has the address where the browser signs out of it too. */
+  signOut: () => request<{ signOutUrl: string } | undefined>('DELETE', '/session'),
   setup: (body: { code: string; name: string; email: string; password: string }) => request<Person>('POST', '/setup', { body }),
   changeOwnPassword: (current: string, password: string) => request<void>('PUT', '/me/password', { body: { current, password } }),
 
@@ -189,5 +190,7 @@ export const links = {
     `${API}/comparisons/report?baseline=${q(baseline)}&candidate=${q(candidate)}&format=${format}&lang=${lang}`,
   datasetExport: (id: string, format: 'json' | 'csv', lang: Language) => `${API}/datasets/${q(id)}/export?format=${format}&lang=${lang}`,
   installationExport: () => `${API}/export`,
+  /** The address that starts single sign-on, returns to the page that is open, and keeps the language. */
+  singleSignOn: (language: Language) => `auth/oidc/login?next=${q(`/${window.location.hash}`)}&lang=${language}`,
   openApi: () => `${API}/openapi.json`,
 };

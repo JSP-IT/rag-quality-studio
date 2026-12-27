@@ -72,6 +72,8 @@ function Server() {
     ['TRUST_PROXY', yes(s.trustProxy)],
     ['COOKIE_SECURE', yes(s.cookieSecure)],
     ['ADMIN_TOKEN', s.adminTokenSet ? t('server.set') : t('server.notSet')],
+    ['OIDC_ISSUER', s.oidcIssuer ?? '–'],
+    ['AUTH_LOCAL_LOGIN', yes(s.localLogin)],
     ['SECRET_KEY', s.secretKeySet ? t('server.set') : t('server.notSet')],
     ['ALLOW_PRIVATE_NETWORKS', yes(s.allowPrivateNetworks)],
     ['ENDPOINT_ALLOW_LIST', s.endpointAllowList.join(', ') || '–'],
