@@ -509,9 +509,9 @@ describe('the settings of single sign-on', () => {
     const w = await makeApp(settings());
     const b = await signedInWith(w, claimsOf('aino', 'admin'));
     const { id } = (await b.info()).person;
-    const byPassword = w.ctx.sessions.create(id);
+    const localSession = w.ctx.sessions.create(id);
     w.ctx.sessions.endUnavailable(true, false);
-    expect(w.ctx.sessions.find(byPassword)).toBeNull();
+    expect(w.ctx.sessions.find(localSession)).toBeNull();
     expect((await b.info()).authenticated).toBe(true);
     w.ctx.sessions.endUnavailable(false, true);
     expect((await b.info()).authenticated).toBe(false);
