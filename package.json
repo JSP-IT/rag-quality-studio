@@ -1,6 +1,6 @@
 {
   "name": "rag-quality-studio",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Self-hosted evaluation of retrieval quality and citation behaviour in existing RAG systems: datasets with expected sources, REST and fixture adapters, recall@k and MRR, citation and abstention checks, baseline versus candidate comparisons and JSON, CSV and HTML reports.",
   "license": "MIT",
