@@ -67,6 +67,10 @@ Endpoint credentials are encrypted at rest and never shown again. Scoring answer
 - **Baseline versus candidate:** per-question changes with reasons (“first relevant source ranked lower”, “recall@3
   down”, “more citation issues”, “abstention now wrong”, “request now fails”), regressions highlighted in words and
   colour, and every aggregate metric with its direction.
+- **Acceptance criteria:** lowest recall, hit rate, MRR and citation figures, the most failed requests, the largest fall from an
+  **approved baseline**, and **critical questions** that may not fail or get worse. Each run gets a verdict, *passed*, *failed* or *not
+  judged*, with the reasons in plain words. A person approves the baseline, so a slow decline cannot hide behind the latest run,
+  and can accept a failed run knowingly. A verdict does not prove that the answers are right.
 - **Run history** with the endpoint settings each run used, progress and cancellation.
 - **Reports** in JSON, CSV (each language's spreadsheet convention) and a **self-contained, printable HTML** page,
   with retrieval, citations, abstention and the optional model-based scores in separate sections.
@@ -150,6 +154,9 @@ first administrator under **People** (see [People and levels](#people-and-levels
    show what was retrieved, what was cited and why it was flagged.
 5. After changing your system, run the same dataset again and **compare** the two runs (select both on the Runs page).
    Download the HTML report to share it.
+6. To watch the quality over time, open a good run and choose **Approve this run as the baseline**, set the **acceptance criteria** on the
+   same page, and mark the questions that must always work as **critical** in the dataset. Every new run of the same dataset and
+   endpoint is then judged when it finishes: see [docs/metrics.md](docs/metrics.md#acceptance-criteria-and-the-verdict).
 
 ## Metrics
 
@@ -160,6 +167,7 @@ first administrator under **People** (see [People and levels](#people-and-levels
 | 3. Abstention checks | Correctly declined, should have declined, declined wrongly; abstention precision, recall and accuracy |
 | 4. Answer evaluation (subjective, model-based) | Optional mean score 1–5 from a language model, never mixed with the figures above |
 | Operations | Failed requests with error codes, median and 95th percentile latency |
+| Verdict | Passed, failed or not judged by the [acceptance criteria](docs/metrics.md#acceptance-criteria-and-the-verdict) of the dataset and the endpoint, if they have any |
 
 Abstention questions have no retrieval metrics; a failed request counts as retrieving nothing. The formulas, edge
 cases, a worked example and the comparison rules are in [docs/metrics.md](docs/metrics.md).
@@ -205,7 +213,8 @@ Ltd* (*Pohjoislahti Kiinteistöpalvelut Oy* in Finnish) with twelve questions, t
 fixture endpoints that play a baseline (hybrid search) and a candidate (reranker), and both runs. The candidate has a
 better MRR but five regressed questions: a source ranked lower, citations of sources it did not retrieve or that are
 not expected, a malformed id, a timeout and a question it should have declined. Loading it again replaces it, and
-**Remove demo** deletes it.
+**Remove demo** deletes it. The candidate's endpoint has acceptance criteria and one question is marked as critical, so the run of the
+candidate shows a *failed* verdict with its reasons.
 
 [samples/](samples) has the same data as files, in English and Finnish: `dataset-*.json`, `questions-*.csv` and the
 two fixtures `fixture-baseline-*.json` and `fixture-candidate-*.json`.
@@ -221,7 +230,7 @@ administrators add the others.
 |---|---|
 | Viewer | Read datasets, endpoints (without credentials), runs, comparisons and reports |
 | Auditor | The same, and also the audit log, the people and the server settings. Changes nothing |
-| Operator | Also make and change datasets, start and cancel runs, and delete their own work |
+| Operator | Also make and change datasets, start and cancel runs, set acceptance criteria, approve baselines, and delete their own work |
 | Administrator | Everything: also endpoints, credentials, language models, backup, the demo and people |
 
 The whole table, a forgotten password, the audit log, updating from version 0.1 and sharing the language and the theme with
@@ -290,6 +299,9 @@ The web interface uses the same REST API that scripts and CI pipelines can use, 
 | `/datasets/{id}/questions`, `/datasets/{id}/questions/import`, `/questions/{id}` | Questions, CSV import |
 | `/endpoints`, `/endpoints/{id}`, `/endpoints/{id}/secret`, `/endpoints/{id}/test` | Endpoints, write-only credentials, test call |
 | `/runs`, `/runs/{id}`, `/runs/{id}/results`, `/runs/{id}/cancel`, `/runs/{id}/report` | Start, follow, cancel and report runs |
+| `/runs/{id}/verdict`, `/runs/{id}/acceptance` | The verdict of a run by the acceptance criteria, and accepting a failed run |
+| `/datasets/{id}/criteria/{endpointId}` | The acceptance criteria of a dataset and an endpoint |
+| `/baselines`, `/baselines/{id}` | The approved baselines, `?datasetId=` and `&endpointId=` for one pair |
 | `/comparisons`, `/comparisons/report` | Baseline versus candidate |
 | `/judges`, `/judges/{id}`, `/judges/{id}/secret` | Language models for the optional evaluation |
 | `/people`, `/people/{id}`, `/people/{id}/password`, `/me/password` | People, levels and passwords |
@@ -297,14 +309,14 @@ The web interface uses the same REST API that scripts and CI pipelines can use, 
 | `/audit`, `/settings` | The audit log and the server settings, without secrets |
 | `/demo`, `/export`, `/import`, `/info`, `/setup`, `/session` | Demo, backup, server information, the first administrator, sign-in |
 
-For example, a CI job with an operator's token can start a run and fail when it regresses. With the `Idempotency-Key` the job can be
+For example, a CI job with an operator's token can start a run and fail when it does not meet the acceptance criteria. With the `Idempotency-Key` the job can be
 repeated without starting a second run:
 
 ```bash
 curl -fsS -H "Authorization: Bearer $RQS_TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: nightly-$BUILD_ID" \
   -d '{"datasetId":"…","endpointId":"…","label":"nightly"}' https://rag-quality.example.com/api/v1/runs
 curl -fsS -H "Authorization: Bearer $RQS_TOKEN" \
-  "https://rag-quality.example.com/api/v1/comparisons?baseline=…&candidate=…" | jq '.counts.regressed'
+  "https://rag-quality.example.com/api/v1/runs/$RUN_ID/verdict" | jq -e '.status == "passed"'   # when runStatus is "completed"
 ```
 
 ## Interoperability
@@ -338,7 +350,7 @@ npm run dev:server   # the API on http://127.0.0.1:8080 (development database in
 npm run dev          # the web interface with hot reload, proxying /api to the server
 npm run lint         # ESLint
 npm run typecheck    # TypeScript, web interface and server
-npm test             # Vitest: metrics, citations, abstention, comparisons, adapters, SSRF, transport, API, OpenAPI, samples, translations
+npm test             # Vitest: metrics, citations, abstention, comparisons, verdicts, adapters, SSRF, transport, API, OpenAPI, samples, translations
 npm run build        # the web interface in dist/ and the server in server/dist/
 npm run test:e2e     # Playwright against the built app on port 3312 (E2E_PORT): workflows, Finnish, keyboard, axe
 npm run licenses     # licence check of production dependencies

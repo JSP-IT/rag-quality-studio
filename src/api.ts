@@ -3,7 +3,10 @@
 import type {
   AppInfo,
   AuditEntry,
+  Baseline,
   Comparison,
+  Criteria,
+  CriteriaRecord,
   Dataset,
   Endpoint,
   Judge,
@@ -103,7 +106,7 @@ export async function all<T>(path: string): Promise<T[]> {
 }
 
 export type DatasetBody = Pick<Dataset, 'name' | 'description' | 'language' | 'sourceIdPattern' | 'judgeAuthorised'>;
-export type QuestionBody = Pick<Question, 'ref' | 'text' | 'kind' | 'expectedSources' | 'referenceAnswer' | 'tags' | 'notes'>;
+export type QuestionBody = Pick<Question, 'ref' | 'text' | 'kind' | 'expectedSources' | 'referenceAnswer' | 'tags' | 'notes' | 'critical'>;
 export type EndpointBody = Pick<Endpoint, 'name' | 'description' | 'adapter' | 'settings'>;
 export type JudgeBody = Pick<Judge, 'name' | 'url' | 'model' | 'timeoutMs'>;
 export interface RunBody {
@@ -182,6 +185,17 @@ export const api = {
   deleteRun: (id: string) => request<void>('DELETE', `/runs/${q(id)}`),
   results: (id: string) => all<RunResult>(`/runs/${q(id)}/results`),
   comparison: (baseline: string, candidate: string) => request<Comparison>('GET', `/comparisons?baseline=${q(baseline)}&candidate=${q(candidate)}`),
+
+  criteria: (datasetId: string, endpointId: string) => request<CriteriaRecord>('GET', `/datasets/${q(datasetId)}/criteria/${q(endpointId)}`),
+  setCriteria: (datasetId: string, endpointId: string, body: Criteria, version: number) =>
+    request<CriteriaRecord>('PUT', `/datasets/${q(datasetId)}/criteria/${q(endpointId)}`, { body, version }),
+  /** The approval in force and the earlier ones. */
+  baselines: (datasetId: string, endpointId: string) => all<Baseline>(`/baselines?datasetId=${q(datasetId)}&endpointId=${q(endpointId)}&history=true`),
+  approveBaseline: (runId: string, comment: string) => request<Baseline>('POST', '/baselines', { body: { runId, comment } }),
+  removeBaseline: (id: string) => request<void>('DELETE', `/baselines/${q(id)}`),
+  judgeRun: (id: string) => request<unknown>('POST', `/runs/${q(id)}/verdict`),
+  acceptRun: (id: string, comment: string) => request<unknown>('PUT', `/runs/${q(id)}/acceptance`, { body: { comment } }),
+  removeAcceptance: (id: string) => request<unknown>('DELETE', `/runs/${q(id)}/acceptance`),
 
   loadDemo: (lang: Language) => request<{ datasetId: string; baselineRunId: string; candidateRunId: string }>('POST', '/demo', { body: { language: lang } }),
   removeDemo: () => request<{ datasets: number; endpoints: number }>('DELETE', '/demo'),

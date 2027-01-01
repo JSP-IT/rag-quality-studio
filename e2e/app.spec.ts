@@ -118,6 +118,56 @@ test('builds a dataset, a fixture endpoint and a run, and downloads the HTML rep
   expect(errors).toEqual([]);
 });
 
+test('judges a run by criteria and an approved baseline, and lets a person accept it', async ({ page }) => {
+  const errors = watchErrors(page);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await loadDemo(page);
+  // The demo has criteria for its candidate endpoint. This dataset has a question that is marked as critical.
+  await page.goto('./#/runs');
+  await page.getByRole('link', { name: 'Candidate: reranker v2' }).first().click();
+  const verdict = page.getByRole('region', { name: 'Verdict' });
+  await expect(verdict).toContainText('Failed');
+  await expect(verdict).toContainText('Critical questions that failed or got worse: 1; none is allowed. q-011');
+  await expect(verdict).toContainText('Passing does not prove that the answers are right.');
+
+  await verdict.getByRole('button', { name: 'Accept in spite of the verdict' }).click();
+  await verdict.getByLabel('Comment').fill('A known problem of the test data.');
+  await verdict.getByRole('button', { name: 'Accept in spite of the verdict' }).click();
+  await expect(verdict).toContainText('Accepted by a person in spite of the verdict');
+  await expect(verdict).toContainText('Failed');
+
+  const baseline = page.getByRole('region', { name: 'Approved baseline' });
+  await baseline.getByRole('button', { name: 'Approve this run as the baseline' }).click();
+  await baseline.getByLabel('Comment').fill('Good enough to start from.');
+  await baseline.getByRole('button', { name: 'Approve this run as the baseline' }).click();
+  await expect(baseline).toContainText('This run is the approved baseline');
+  await expect(baseline).toContainText('Good enough to start from.');
+
+  // New criteria that the same answers meet: nothing may get worse than in the approved baseline.
+  const criteria = page.getByRole('region', { name: 'Acceptance criteria' });
+  await criteria.getByText('Show or change the criteria').click();
+  await criteria.getByLabel('Recall@k: at least (0–1)').fill('');
+  await criteria.getByLabel(/^Share of failed requests: at most/).fill('');
+  await criteria.getByLabel('No critical question may fail or get worse').uncheck();
+  await criteria.getByLabel('Questions that may get worse than in the baseline, at most').fill('0');
+  await criteria.getByRole('button', { name: 'Save criteria' }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+  await page.goto('./#/runs/new');
+  await page.getByLabel('Dataset').selectOption({ index: 1 });
+  await page.getByLabel('Endpoint').selectOption({ label: 'Demo fixture: candidate (reranker v2)' });
+  await page.getByLabel('Label').fill('Nightly');
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Nightly/ })).toContainText('Completed', { timeout: 30_000 });
+  await expect(verdict).toContainText('Passed');
+  await expect(verdict).toContainText('Questions that got worse than in the approved baseline: 0; at most 0 is allowed.');
+
+  // The runs page tells the same in words.
+  await page.goto('./#/runs');
+  await expect(page.getByRole('row').filter({ hasText: 'Nightly' })).toContainText('Passed');
+  await expect(page.getByRole('row').filter({ hasText: 'Candidate: reranker v2' })).toContainText('Accepted by a person');
+  expect(errors).toEqual([]);
+});
+
 test('works in Finnish', async ({ page }) => {
   const errors = watchErrors(page);
   await loadDemo(page, 'fi');
@@ -185,7 +235,8 @@ test.describe('accessibility', () => {
         await page.goto('./#/runs');
         await page.locator('main table a').first().click();
         await page.waitForLoadState('networkidle');
-        await page.locator('details summary').first().click();
+        for (const summary of await page.locator('details summary').all()) await summary.click();
+        for (const name of language === 'fi' ? ['Hyväksy tämä ajo perustasoksi', 'Hyväksy arviosta huolimatta'] : ['Approve this run as the baseline', 'Accept in spite of the verdict']) await page.getByRole('button', { name }).click();
         found.push(...(await axe(page)).map((v) => `run: ${v}`));
         expect(found).toEqual([]);
       });

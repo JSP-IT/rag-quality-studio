@@ -39,7 +39,8 @@ test checks that they match the built-in demo.
       "expectedSources": [{ "id": "travel-policy#approval", "grade": 3 }, { "id": "travel-policy#overview", "grade": 1 }],
       "referenceAnswer": "At least 14 days before departure, by your manager.",
       "tags": ["travel"],
-      "notes": ""
+      "notes": "",
+      "critical": false
     }
   ]
 }
@@ -47,6 +48,8 @@ test checks that they match the built-in demo.
 
 - `kind` is `answerable` (at least one expected source) or `abstain` (no expected sources).
 - `grade` is 1–3 (3 = most relevant); it may be left out (1).
+- `critical` marks a question that the [acceptance criteria](metrics.md#acceptance-criteria-and-the-verdict) can protect; it may be
+  left out (`false`), as in files of version 0.2.
 - `ref` is optional, unique within the dataset, letters, digits and `_ . : -`, at most 80 characters.
 - An import always creates a **new** dataset with new ids. The model-evaluation authorisation is never imported: it
   must be given again in the receiving installation.
@@ -67,6 +70,7 @@ commas. On import the separator is detected and either language's column names a
 | `reference_answer` | `viitevastaus` | Optional |
 | `tags` | `avainsanat` | Separated by `\|` |
 | `notes` | `muistiinpanot` | Optional |
+| `critical` | `kriittinen` | `yes` / `kyllä` or `no` / `ei`; empty or no column means no |
 
 Imported questions are added after the existing ones; a ref that already exists is refused. Cells that a spreadsheet
 would run as a formula (starting with `=`, `+`, `-`, `@`, tab or carriage return, unless the cell is a plain number)
@@ -82,15 +86,17 @@ are written with a leading `'`. Every row is checked before anything is added.
   "appVersion": "0.1.0",
   "exportedAt": "…",
   "users": [],
-  "data": { "datasets": [ … with "questions" ], "endpoints": [ … ], "judges": [ … ], "runs": [ … with "results" ] },
-  "counts": { "datasets": 1, "questions": 12, "endpoints": 2, "judges": 0, "runs": 2, "results": 24 }
+  "data": { "datasets": [ … with "questions" ], "endpoints": [ … ], "judges": [ … ], "runs": [ … with "results" ], "criteria": [ … ], "baselines": [ … ] },
+  "counts": { "datasets": 1, "questions": 12, "endpoints": 2, "judges": 0, "runs": 2, "results": 24, "criteria": 1, "baselines": 1 }
 }
 ```
 
 - Contains every dataset (with its questions), endpoint, configured language model and run (with its results), with
   their ids, versions and times.
+- Contains the acceptance criteria, the approvals of baselines (also the ended ones), and the verdict and the acceptance of each
+  run, with the names of the people who decided. Exports of version 0.2 have none of these and can be imported.
 - **Never contains credentials.** Store them again after an import.
-- Leaves out the demo.
+- Leaves out the demo, and the runs of the demo dataset.
 - `users` is always empty: people, their passwords and the audit log are not exported. Copy the data volume to back them up.
 - An import keeps no maker of the datasets and runs (`createdBy` is `null`), so only administrators can delete them.
 - An import is accepted only into an **empty** installation (no datasets, endpoints, language models or runs, the
@@ -103,14 +109,16 @@ are written with a leading `'`. Every row is checked before anything is added.
 
 The JSON report has `run` (label, dataset, the endpoint settings used, k values, times), `counts`, and the separate
 sections `retrieval`, `citations`, `abstention`, `operations` and `answerEvaluation` (`null` unless the run used a
-language model; then marked `"method": "subjective_model_based"`), followed by `questions` with the retrieved ids,
+language model; then marked `"method": "subjective_model_based"`), the `verdict` with its reasons and what it is based on, the
+`acceptance` (`null` when nobody has accepted the run in spite of the verdict), followed by `questions` with the retrieved ids,
 the metrics, the citation check, the abstention check, the answer and any model verdict of each question. Every
 report carries the `notice` that the figures do not prove factual accuracy.
 
 The CSV report has one row per question: `ref`, `question`, `kind`, `status`, `error`, `latency_ms`,
 `expected_sources`, `retrieved`, `first_relevant_rank`, `reciprocal_rank`, `recall@k`, `precision@k` and `ndcg@k` for
 each k, `cited_ids`, `malformed`, `not_retrieved`, `not_expected`, `missing_expected`, `no_citations`,
-`citation_issues`, `declined`, `abstention_reasons`, `abstention_outcome` and `model_score_subjective`.
+`citation_issues`, `declined`, `abstention_reasons`, `abstention_outcome`, `model_score_subjective`, `critical`, `run_verdict`
+and `run_accepted` (the two last are the same on every row).
 
 The HTML report is one self-contained, light, printable page without scripts, external files or images, served with
 `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none';
@@ -123,5 +131,6 @@ the dataset and the endpoint is escaped.
 
 The JSON report contains the comparison as `GET /api/v1/comparisons` returns it: both runs, the common k values,
 the `aggregate` list (each metric with its group, baseline, candidate, change and `improved` / `regressed` /
-`unchanged` / `not_comparable`), the `questions` with their status and reasons, and the `counts`. The CSV report has
-one row per question; the HTML report lists the regressions first.
+`unchanged` / `not_comparable`), the `questions` with their status and reasons, the `counts`, and the `verdict` and the
+`acceptance` of the candidate. The CSV report has one row per question, with `critical`, `candidate_verdict` and
+`candidate_accepted` as the last columns; the HTML report lists the regressions first.

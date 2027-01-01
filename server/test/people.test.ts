@@ -190,6 +190,9 @@ describe('who may do what', () => {
     'POST /api/v1/judges': 'admin', 'PUT /api/v1/judges/:id': 'admin', 'DELETE /api/v1/judges/:id': 'admin', 'PUT /api/v1/judges/:id/secret': 'admin', 'DELETE /api/v1/judges/:id/secret': 'admin',
     'GET /api/v1/runs': 'read', 'GET /api/v1/runs/:id': 'read', 'GET /api/v1/runs/:id/results': 'read', 'GET /api/v1/runs/:id/report': 'read', 'GET /api/v1/comparisons': 'read', 'GET /api/v1/comparisons/report': 'read',
     'POST /api/v1/runs': 'work', 'DELETE /api/v1/runs/:id': 'work', 'POST /api/v1/runs/:id/cancel': 'work',
+    'GET /api/v1/runs/:id/verdict': 'read', 'POST /api/v1/runs/:id/verdict': 'work', 'PUT /api/v1/runs/:id/acceptance': 'work', 'DELETE /api/v1/runs/:id/acceptance': 'work',
+    'GET /api/v1/datasets/:id/criteria/:endpointId': 'read', 'PUT /api/v1/datasets/:id/criteria/:endpointId': 'work',
+    'GET /api/v1/baselines': 'read', 'POST /api/v1/baselines': 'work', 'DELETE /api/v1/baselines/:id': 'work',
     'POST /api/v1/demo': 'admin', 'DELETE /api/v1/demo': 'admin', 'GET /api/v1/export': 'admin', 'POST /api/v1/import': 'admin',
   };
   const real = (w: World) => w.routes.filter((r) => r.method !== 'HEAD' && !r.url.includes('*'));

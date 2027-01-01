@@ -17,11 +17,13 @@ export function detailText(entry: AuditEntry, t: Translate): string {
     const text =
       key === 'role' || key === 'method' || key === 'reason'
         ? named(key === 'role' ? 'role' : `audit.${key}`, value)
-        : key === 'modelEvaluation'
-          ? t(value === 'allowed' ? 'audit.allowed' : 'audit.notAllowed')
-          : Array.isArray(value)
-            ? value.map((v) => (entry.action === 'person.changed' ? named('audit.field', v) : v)).join(', ')
-            : String(value);
+        : key === 'verdict'
+          ? named('audit.verdict', value)
+          : key === 'modelEvaluation'
+            ? t(value === 'allowed' ? 'audit.allowed' : 'audit.notAllowed')
+            : Array.isArray(value)
+              ? value.map((v) => (entry.action === 'person.changed' ? named('audit.field', v) : v)).join(', ')
+              : String(value);
     parts.push(`${label}: ${text}`);
   }
   return parts.join('; ');

@@ -153,3 +153,51 @@ baseline* or *only in candidate*. Differences below 10⁻⁹ count as no change.
 The aggregate table lists each run figure with its change and whether it improved or regressed, taking into account
 whether higher or lower is better (fewer failed requests and fewer citation issues are better). Regressions are
 marked in words as well as in colour.
+
+## Acceptance criteria and the verdict
+
+A dataset and an endpoint together can have **acceptance criteria**. Every one is optional, and without any of them no
+run is judged and everything works as it did before.
+
+| Criterion | Met when |
+|---|---|
+| Recall@k, hit rate@k, MRR, cited sources that are expected, cited sources that were retrieved: at least (0–1) | the figure of the run is the limit or higher |
+| The same figures: may fall at most (percentage points) | (baseline − run) × 100 is the limit or lower |
+| Share of failed requests: at most (0–1) | failed requests ÷ questions is the limit or lower |
+| Share of failed requests: may rise at most (percentage points) | (run − baseline) × 100 is the limit or lower |
+| Questions that may get worse, at most | the number of **regressed** questions (see above) is the limit or lower. Mixed questions are not counted |
+| No critical question may fail or get worse | no question that was marked as critical when the run was made has failed or is regressed or mixed |
+
+- *k* is one of the k values of the runs, or the largest of each run when it is not chosen.
+- A critical question has **failed** when its request failed, none of its expected sources was within the largest k of the run,
+  or the system declined or answered wrongly. Problems in its citations are not a failure, but more of them than in the baseline
+  is worse.
+- The **baseline** is a run that a person has approved for the same dataset and endpoint, not the run before. Otherwise a bad run
+  would be the next one's baseline, and a slow decline would never be seen.
+- The score of a language model is never a criterion.
+- Differences below 10⁻⁹ count as no difference.
+
+A run is judged when it finishes, by the pure function in `server/src/eval/gate.ts`:
+
+| Verdict | When |
+|---|---|
+| Failed | At least one criterion was not met |
+| Not judged | No criterion was unmet, but there was something that could not be checked. The reason is `no_criteria`, `no_baseline` (a criterion needs one), `is_baseline` (the run is the approved baseline itself), `not_measured` (a figure is missing, for example because the run does not have that k) or `run_not_completed` |
+| Passed | Every criterion was checked and met |
+
+Example: the criteria are recall@5 at least 0.80, a fall of at most 5 points, and no critical questions worse. The baseline has
+recall@5 = 0.90 and the run 0.82. The minimum is met, but the fall is (0.90 − 0.82) × 100 = 8 points, so the verdict is *failed*, with
+that one reason.
+
+**The verdict does not change later.** It is stored with what it is based on: the criteria and their version, the approved
+baseline, the versions of the dataset settings and of the endpoint, the time when the dataset last changed, and the version of the
+studio. Whether a question is critical is copied to the results when the run is made. New criteria, another baseline and edited
+questions apply to the next runs. Only a run that was *not judged* can be judged again (*Judge now*), for example an earlier run
+after the first criteria were set.
+
+**A person can accept a failed run** knowingly, with a comment. The verdict stays *failed*, and the acceptance is shown beside it.
+
+> **What a verdict does not say.** *Passed* means that the figures met the limits that you chose. It does not prove that the answers
+> are right.
+
+`server/test/gate.test.ts` checks the verdicts against hand-computed values.

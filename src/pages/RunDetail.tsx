@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { abstentionRules, kindLabel, metricLabel, outcomeLabel, reportText } from '../../server/src/reports/labels.ts';
 import { api, links, type Run, type RunResult } from '../api';
 import { RunStatusBadge, runName } from '../components/RunTable';
+import { RunVerdict } from '../components/RunVerdict';
 import { Badge, ErrorNotice, Loading, Notice, PageHeader, useCan, useCanDelete, useLoad, useToast } from '../components/ui';
 import { atLargestK, dateTime, integer, metric } from '../format';
 import { useI18n } from '../i18n';
@@ -132,6 +133,8 @@ function RunView({ run, results, reload }: { run: Run; results: RunResult[]; rel
               CSV
             </a>
           </div>
+
+          {run.status === 'completed' ? <RunVerdict run={run} results={results} reload={reload} /> : null}
 
           <section className="card" aria-labelledby="sec-retrieval">
             <h2 id="sec-retrieval">{reportText(language, 'retrieval')}</h2>
@@ -352,7 +355,7 @@ function QuestionResults({ run, results }: { run: Run; results: RunResult[] }) {
                 <td>
                   <details>
                     <summary>
-                      {r.questionText} <span className="sub-inline">({kindLabel(language, r.kind)})</span>
+                      {r.questionText} <span className="sub-inline">({kindLabel(language, r.kind)})</span> {r.critical ? <Badge tone="info">{reportText(language, 'critical')}</Badge> : null}
                     </summary>
                     <ResultDetails result={r} />
                   </details>

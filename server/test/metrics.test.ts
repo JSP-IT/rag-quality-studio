@@ -184,6 +184,7 @@ describe('run summary', () => {
     ref: '',
     questionText: 'Q',
     kind: 'answerable',
+    critical: false,
     expectedSources: [{ id: 'A', grade: 1 }],
     status: 'ok',
     errorCode: null,

@@ -393,7 +393,7 @@ describe('demo, export and import', () => {
     await finishedRun(ctx, app, { datasetId: ds.id, endpointId: ep.id, label: 'Exported' });
     const first = (await call(app, 'GET', '/api/v1/export')).json();
     expect(first).toMatchObject({ format: 'rag-quality-studio-export', formatVersion: 1, app: 'rag-quality-studio', users: [] });
-    expect(first.counts).toEqual({ datasets: 1, questions: 2, endpoints: 1, judges: 0, runs: 1, results: 2 });
+    expect(first.counts).toEqual({ datasets: 1, questions: 2, endpoints: 1, judges: 0, runs: 1, results: 2, criteria: 0, baselines: 0 });
     expect(JSON.stringify(first)).not.toContain('kept-out-of-exports');
 
     const { app: target } = await makeApp();

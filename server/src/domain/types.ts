@@ -52,6 +52,8 @@ export interface Question {
   referenceAnswer: string;
   tags: string[];
   notes: string;
+  /** Marked by a person: criteria can demand that none of these questions fails or gets worse. */
+  critical: boolean;
   position: number;
   version: number;
   createdAt: string;
@@ -218,6 +220,8 @@ export interface RunResult {
   ref: string;
   questionText: string;
   kind: QuestionKind;
+  /** Whether the question was marked as critical when the run was started. */
+  critical: boolean;
   expectedSources: ExpectedSource[];
   status: 'pending' | 'ok' | 'error';
   errorCode: string | null;
@@ -310,11 +314,121 @@ export interface RunEndpointSnapshot {
   settings: Omit<EndpointSettings, 'fixture'> & { fixture: null };
 }
 
+/** The limits of one figure. The minimum is on the scale of the figure (0–1); a point of decrease is 0.01 on it. */
+export interface MetricLimit {
+  min: number | null;
+  maxDecreasePoints: number | null;
+}
+
+/** What a run of a dataset with an endpoint has to reach. Every part is optional. A model's score is never one of them. */
+export interface Criteria {
+  /** The k of recall and hit rate; null: the largest k of the run. */
+  k: number | null;
+  recall: MetricLimit;
+  hitRate: MetricLimit;
+  mrr: MetricLimit;
+  /** Share of cited ids that are expected sources. */
+  citationPrecision: MetricLimit;
+  /** Share of cited ids that were retrieved for the question. */
+  retrievedSupportRate: MetricLimit;
+  /** Share of failed requests, 0–1. */
+  errorRate: { max: number | null; maxIncreasePoints: number | null };
+  /** How many questions may have regressed from the approved baseline. */
+  maxRegressed: number | null;
+  /** No critical question may fail, or be worse than in the approved baseline. */
+  criticalQuestions: boolean;
+}
+
+/** The criteria of a dataset and an endpoint. Version 0: none have been saved. */
+export interface CriteriaRecord {
+  datasetId: string;
+  endpointId: string;
+  criteria: Criteria;
+  version: number;
+  updatedAt: string | null;
+}
+
+/** Who approved or accepted. The name stays as it was; it is empty when nobody signs in. */
+export interface Decider {
+  id: string | null;
+  name: string;
+}
+
+/** A run that a person approved as the baseline of its dataset and endpoint. An approval that has ended stays as history. */
+export interface Baseline {
+  id: string;
+  datasetId: string;
+  endpointId: string;
+  /** Null when the run was deleted after the approval had ended. */
+  runId: string | null;
+  runLabel: string;
+  runCreatedAt: string;
+  comment: string;
+  approvedBy: Decider;
+  approvedAt: string;
+  current: boolean;
+  /** When another run was approved instead, or the approval was taken away. */
+  endedAt: string | null;
+  endedBy: Decider | null;
+}
+
+export type Criterion = 'minimum' | 'maximum' | 'max_decrease' | 'max_increase' | 'max_regressed' | 'critical_questions';
+
+/** One criterion and what the run had. */
+export interface VerdictCheck {
+  criterion: Criterion;
+  /** mrr, recall@5, hit@5, citations.citationPrecision, citations.retrievedSupportRate or errorRate; null for the criteria of questions. */
+  metric: string | null;
+  result: 'met' | 'not_met' | 'not_checked';
+  /** Of max_decrease and max_increase in percentage points, of max_regressed and critical_questions a number of questions. */
+  limit: number;
+  /** What is compared with the limit, in the same unit; null when it is not known. */
+  value: number | null;
+  /** The figure of the run and of the baseline, for the criteria of figures. */
+  runValue: number | null;
+  baselineValue: number | null;
+  /** The questions that count, at most the first 100; `value` tells how many there are. */
+  questionIds: string[];
+}
+
+export type VerdictStatus = 'passed' | 'failed' | 'not_judged';
+/** Why a run has not been judged. `is_baseline`: the run is the approved baseline itself. `not_measured`: a figure is missing. */
+export type NotJudgedReason = 'no_criteria' | 'no_baseline' | 'is_baseline' | 'not_measured' | 'run_not_completed';
+
+/** Whether a run met the criteria, as they were when it was judged. It does not prove that the answers are right. */
+export interface Verdict {
+  status: VerdictStatus;
+  reason: NotJudgedReason | null;
+  /** The criteria that were not met or could not be checked. */
+  reasons: VerdictCheck[];
+  met: VerdictCheck[];
+  judgedAt: string | null;
+  /** What the verdict is based on: these do not change afterwards. */
+  criteria: Criteria | null;
+  criteriaVersion: number | null;
+  baseline: { id: string; runId: string; runLabel: string; approvedAt: string } | null;
+  datasetVersion: number | null;
+  datasetUpdatedAt: string | null;
+  endpointVersion: number | null;
+  appVersion: string | null;
+}
+
+/** A person accepted a run knowingly although it did not meet the criteria. The verdict stays as it is. */
+export interface Acceptance {
+  comment: string;
+  acceptedBy: Decider;
+  acceptedAt: string;
+}
+
 export interface Run {
   id: string;
   datasetId: string;
   datasetName: string;
+  /** The versions at the start of the run; null in runs of earlier versions. Changing a question changes only the time of the dataset. */
+  datasetVersion: number | null;
+  datasetUpdatedAt: string | null;
   endpointId: string | null;
+  endpointVersion: number | null;
   endpoint: RunEndpointSnapshot;
   judgeId: string | null;
   judgeName: string | null;
@@ -324,6 +438,10 @@ export interface Run {
   concurrency: number;
   progress: { done: number; total: number };
   summary: RunSummary | null;
+  verdict: Verdict;
+  acceptance: Acceptance | null;
+  /** Whether the run is now the approved baseline of its dataset and endpoint. */
+  approvedBaseline: boolean;
   error: string | null;
   demo: boolean;
   /** The person or the program that started it; null as in Dataset. */
@@ -364,6 +482,7 @@ export interface QuestionComparison {
   ref: string;
   text: string;
   kind: QuestionKind;
+  critical: boolean;
   baseline: QuestionSide | null;
   candidate: QuestionSide | null;
   /** Reason codes: rr_down, rr_up, recall_down@k, recall_up@k, citations_worse, citations_better, abstention_worse, abstention_better, error_new, error_fixed. */
@@ -387,6 +506,9 @@ export interface Comparison {
   aggregate: MetricDelta[];
   questions: QuestionComparison[];
   counts: Record<QuestionChangeStatus, number>;
+  /** Of the candidate. It was judged against the approved baseline, which may be another run than the one compared here. */
+  verdict: Verdict;
+  acceptance: Acceptance | null;
 }
 
 /** How this installation lets people in: nobody signs in, the first administrator is missing, or what is asked for. */

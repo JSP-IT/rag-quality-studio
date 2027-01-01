@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { kindLabel } from '../../server/src/reports/labels.ts';
+import { kindLabel, reportText } from '../../server/src/reports/labels.ts';
 import { api, links, type Dataset, type Language, type Question, type QuestionBody } from '../api';
 import { QuestionForm } from '../components/QuestionForm';
 import { Badge, Checkbox, Empty, ErrorNotice, Field, Loading, Notice, PageHeader, readFile, useAppState, useCan, useCanDelete, useLoad, useToast } from '../components/ui';
@@ -158,7 +158,7 @@ function DatasetView({ dataset, questions, reload }: { dataset: Dataset; questio
                       </td>
                       <td>{q.text}</td>
                       <td>
-                        <Badge tone={q.kind === 'abstain' ? 'warning' : 'neutral'}>{kindLabel(language, q.kind)}</Badge>
+                        <Badge tone={q.kind === 'abstain' ? 'warning' : 'neutral'}>{kindLabel(language, q.kind)}</Badge> {q.critical ? <Badge tone="info">{reportText(language, 'critical')}</Badge> : null}
                       </td>
                       <td>
                         {q.expectedSources.length ? (

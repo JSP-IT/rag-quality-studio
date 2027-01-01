@@ -1,8 +1,10 @@
+import { reportText } from '../../server/src/reports/labels.ts';
 import type { Run, RunStatus } from '../api';
 import { atLargestK, dateTime, integer, metric } from '../format';
 import { useI18n, type MessageKey } from '../i18n';
 import { paths } from '../router';
 import { Badge } from './ui';
+import { VerdictBadge } from './Verdict';
 
 export const STATUS_TONE: Record<RunStatus, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
   queued: 'neutral',
@@ -42,6 +44,7 @@ export function RunTable({ runs, selected, onToggle, caption }: Props) {
             <th scope="col">{t('runs.run')}</th>
             <th scope="col">{t('runs.dataset')}</th>
             <th scope="col">{t('runs.status')}</th>
+            <th scope="col">{reportText(language, 'verdict')}</th>
             <th scope="col" className="num">
               MRR
             </th>
@@ -81,6 +84,11 @@ export function RunTable({ runs, selected, onToggle, caption }: Props) {
                 <td>
                   <a href={paths.run(run.id)}>{runName(run)}</a>
                   {run.label && run.label !== run.endpoint.name ? <div className="sub">{run.endpoint.name}</div> : null}
+                  {run.approvedBaseline ? (
+                    <div>
+                      <Badge tone="info">{t('baseline.title')}</Badge>
+                    </div>
+                  ) : null}
                 </td>
                 <td>{run.datasetName}</td>
                 <td>
@@ -90,6 +98,10 @@ export function RunTable({ runs, selected, onToggle, caption }: Props) {
                       {run.progress.done}/{run.progress.total}
                     </div>
                   ) : null}
+                </td>
+                <td>
+                  {run.status !== 'completed' || run.verdict.reason === 'no_criteria' ? '–' : <VerdictBadge status={run.verdict.status} />}
+                  {run.acceptance ? <div className="sub">{t('runs.accepted')}</div> : null}
                 </td>
                 <td className="num">{metric(s?.retrieval.mrr, language)}</td>
                 <td className="num">

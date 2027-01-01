@@ -45,6 +45,7 @@ password to the person yourself and ask them to change it under *My account*.
 | Make, import and change datasets and questions | | | Yes | Yes |
 | Authorise a dataset for a language model | | | Yes | Yes |
 | Start and cancel runs | | | Yes | Yes |
+| Change acceptance criteria, approve a baseline and take the approval away, accept a run in spite of its verdict | | | Yes | Yes |
 | Delete datasets and runs | | | Their own | All |
 | Make, change, test and delete endpoints and language models, and store credentials | | | | Yes |
 | Load and remove the demo; export and import the installation | | | | Yes |
@@ -98,6 +99,8 @@ time; it stops working at once. To renew one, make a new token, change it in the
 What a program makes is its own work, so an operator token deletes only what the same token has made, and a person who is an
 operator cannot delete it. Administrators delete everything. A new token is a new maker, also with the same name.
 
+- A program can start runs, read their verdicts and change acceptance criteria, but it cannot approve a baseline or accept a failed
+  run (`403 people_only`): a person decides what is good enough.
 - A token is only for programs. It cannot be used on the sign-in page.
 - A token that is wrong, expired or revoked always gets `401`, also in an installation where nobody signs in. So does any other
   `Authorization: Bearer` value, so a proxy in front must not add its own to the requests.
@@ -130,6 +133,7 @@ Administrators and auditors see under *Audit log* who did what, to what and when
 - endpoints and language models: changes (the names of the changed settings, not their values), storing and removing a
   credential, test questions;
 - datasets, questions, runs, the demo;
+- acceptance criteria, approvals of baselines and acceptances of failed runs, without the comments;
 - downloads of reports and datasets, and exporting and importing the installation.
 
 It never has passwords, tokens, credentials or the text of questions and answers. An email address that nobody has is not

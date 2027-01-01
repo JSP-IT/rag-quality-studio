@@ -4,9 +4,10 @@
 // Content-Security-Policy that allows no scripts, and links nothing.
 import { APP_ID } from '../config.ts';
 import { runWithoutKeys } from '../domain/address.ts';
-import type { Comparison, Language, MetricDelta, Run, RunResult, RunSummary } from '../domain/types.ts';
+import type { Acceptance, Comparison, Language, MetricDelta, Run, RunResult, RunSummary, Verdict } from '../domain/types.ts';
 import { toCsv } from '../services/csv.ts';
 import { abstentionRules, kindLabel, metricLabel, outcomeLabel, reasonLabel, reportText, type ReportTextKey } from './labels.ts';
+import { checkText, verdictLabel } from './verdict.ts';
 
 export const RUN_REPORT_FORMAT = 'rag-quality-studio-run-report';
 export const COMPARISON_REPORT_FORMAT = 'rag-quality-studio-comparison-report';
@@ -32,12 +33,18 @@ export function runReportJson(run: Run, results: RunResult[], appVersion: string
       datasetName: run.datasetName,
       // A report goes to others, so it never has the parts of an address or the values of headers that may hold a key.
       endpoint: runWithoutKeys(run).endpoint,
+      datasetVersion: run.datasetVersion,
+      datasetUpdatedAt: run.datasetUpdatedAt,
+      endpointVersion: run.endpointVersion,
       kValues: run.kValues,
       createdAt: run.createdAt,
       startedAt: run.startedAt,
       finishedAt: run.finishedAt,
       error: run.error,
     },
+    // Whether the criteria were met. Never based on the answer evaluation by a model.
+    verdict: run.verdict,
+    acceptance: run.acceptance,
     counts: s ? { questions: s.questionCount, answerable: s.answerableCount, abstain: s.abstainCount, completed: s.completed, errors: s.errors } : null,
     retrieval: s?.retrieval ?? null,
     citations: s?.citations ?? null,
@@ -49,6 +56,7 @@ export function runReportJson(run: Run, results: RunResult[], appVersion: string
       ref: r.ref,
       question: r.questionText,
       kind: r.kind,
+      critical: r.critical,
       expectedSources: r.expectedSources,
       status: r.status,
       errorCode: r.errorCode,
@@ -99,6 +107,9 @@ export function runReportCsv(run: Run, results: RunResult[], language: Language)
     'abstention_reasons',
     'abstention_outcome',
     'model_score_subjective',
+    'critical',
+    'run_verdict',
+    'run_accepted',
   ];
   const rows: (string | number | null)[][] = [header];
   for (const r of results) {
@@ -128,6 +139,9 @@ export function runReportCsv(run: Run, results: RunResult[], language: Language)
       r.abstention ? r.abstention.reasons.join(' ') : '',
       r.abstention?.outcome ?? '',
       r.judge?.score ?? null,
+      r.critical ? 'yes' : 'no',
+      run.verdict.status,
+      run.acceptance ? 'yes' : 'no',
     ]);
   }
   return toCsv(rows, language);
@@ -154,6 +168,9 @@ export function comparisonReportCsv(c: Comparison, language: Language): string {
     'candidate_abstention_outcome',
     'baseline_model_score_subjective',
     'candidate_model_score_subjective',
+    'critical',
+    'candidate_verdict',
+    'candidate_accepted',
   ];
   const rows: (string | number | null)[][] = [header];
   for (const q of c.questions) {
@@ -178,6 +195,9 @@ export function comparisonReportCsv(c: Comparison, language: Language): string {
       d?.abstentionOutcome ?? '',
       b?.judgeScore ?? null,
       d?.judgeScore ?? null,
+      q.critical ? 'yes' : 'no',
+      c.verdict.status,
+      c.acceptance ? 'yes' : 'no',
     ]);
   }
   return toCsv(rows, language);
@@ -213,6 +233,7 @@ const STYLE = `
 body{margin:0;padding:2rem;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1b2430;background:#fff}
 main{max-width:1100px;margin:0 auto}
 h1{font-size:1.6rem;margin:0 0 .25rem}
+h3{font-size:1rem;margin:.75rem 0 .25rem}
 h2{font-size:1.15rem;margin:2rem 0 .5rem;padding-bottom:.25rem;border-bottom:2px solid #d6dde6}
 p{margin:.25rem 0 .75rem}
 .muted{color:#4d5966}
@@ -325,6 +346,27 @@ ${answers}
   )}</section>`;
 }
 
+/** The verdict with its reasons in words. `refs` has the references of the questions by their ids. */
+function verdictSection(language: Language, v: Verdict, a: Acceptance | null, refs: Map<string, string>, note?: ReportTextKey): string {
+  const f = formatters(language);
+  const list = (title: ReportTextKey, checks: Verdict['reasons']) =>
+    checks.length
+      ? `<h3>${t(language, title)}</h3><ul>${checks
+          .map((c) => `<li>${escapeHtml(checkText(language, c))}${c.questionIds.length ? ` <span class="ids">${escapeHtml(c.questionIds.map((id) => refs.get(id) || id).join(', '))}</span>` : ''}</li>`)
+          .join('')}</ul>`
+      : '';
+  const cls = v.status === 'failed' ? ' regressed' : v.status === 'passed' ? ' improved' : ' mixed';
+  return `<section><h2>${t(language, 'verdict')}</h2>
+<p><span class="tag${cls}">${escapeHtml(verdictLabel(language, v.status))}</span>${v.reason ? ` ${t(language, v.reason)}` : ''}</p>
+<p class="muted">${note ? `${t(language, note)} ` : ''}${t(language, 'verdictNote')}</p>
+${a ? `<p><strong>${t(language, 'accepted')}</strong><br>${t(language, 'acceptedText', { name: a.acceptedBy.name || reportText(language, 'someone'), date: f.date(a.acceptedAt), comment: a.comment })}</p>` : ''}
+${list('notMet', v.reasons.filter((c) => c.result === 'not_met'))}${list('notChecked', v.reasons.filter((c) => c.result === 'not_checked'))}${list('metCriteria', v.met)}
+${v.baseline ? `<p>${t(language, 'againstBaseline', { name: v.baseline.runLabel || v.baseline.runId, date: f.date(v.baseline.approvedAt) })}</p>` : ''}
+${v.judgedAt ? `<p class="muted">${t(language, 'judgedText', { date: f.date(v.judgedAt), version: v.appVersion ?? '–' })}</p>` : ''}</section>`;
+}
+
+const criticalTag = (language: Language, critical: boolean) => (critical ? ` <span class="tag mixed">${t(language, 'critical')}</span>` : '');
+
 export function runReportHtml(run: Run, results: RunResult[], language: Language, appVersion: string, generatedAt: string): string {
   const f = formatters(language);
   const s = run.summary;
@@ -344,7 +386,7 @@ export function runReportHtml(run: Run, results: RunResult[], language: Language
       : [];
     return [
       escapeHtml(r.ref),
-      escapeHtml(r.questionText) + (r.errorCode ? `<br><strong>${t(language, 'error')}:</strong> ${escapeHtml(`${r.errorCode}: ${r.errorMessage ?? ''}`)}` : ''),
+      escapeHtml(r.questionText) + criticalTag(language, r.critical) + (r.errorCode ? `<br><strong>${t(language, 'error')}:</strong> ${escapeHtml(`${r.errorCode}: ${r.errorMessage ?? ''}`)}` : ''),
       escapeHtml(kindLabel(language, r.kind)),
       `<span class="ids">${escapeHtml(r.expectedSources.map((e) => `${e.id} (${e.grade})`).join(', ') || '–')}</span>`,
       `<span class="ids">${escapeHtml(r.retrieved.slice(0, maxK).map((x) => x.id).join(', ') || '–')}</span>`,
@@ -387,6 +429,7 @@ export function runReportHtml(run: Run, results: RunResult[], language: Language
 <dt>${t(language, 'kValues')}</dt><dd>${escapeHtml(ks.join(', '))}</dd>
 <dt>${t(language, 'generated')}</dt><dd>${f.date(generatedAt)} · ${t(language, 'appVersion')} ${escapeHtml(appVersion)}</dd>
 </dl>
+${verdictSection(language, run.verdict, run.acceptance, new Map(results.map((r) => [r.questionId, r.ref])))}
 ${s ? summarySections(language, run, s) : ''}
 <section><h2>${t(language, 'perQuestion')}</h2>${table(headers, questionRows, numeric)}</section>
 <section><h2>${t(language, 'method')}</h2><p>${t(language, 'methodText')}</p></section>`;
@@ -439,7 +482,7 @@ export function comparisonReportHtml(c: Comparison, language: Language, appVersi
   const arrow = (a: string, b: string) => `${a} → ${b}`;
   const qRows = c.questions.map((q) => [
     escapeHtml(q.ref),
-    escapeHtml(q.text),
+    escapeHtml(q.text) + criticalTag(language, q.critical),
     changeTag(language, q.status),
     escapeHtml(q.reasons.map((r) => reasonLabel(language, r)).join(', ') || '–'),
     arrow(f.metric(q.baseline?.reciprocalRank ?? null), f.metric(q.candidate?.reciprocalRank ?? null)),
@@ -459,6 +502,7 @@ export function comparisonReportHtml(c: Comparison, language: Language, appVersi
 <dt>${t(language, 'questions')}</dt><dd>${t(language, 'countsLine', { regressed: c.counts.regressed, improved: c.counts.improved, mixed: c.counts.mixed, unchanged: c.counts.unchanged })}</dd>
 <dt>${t(language, 'generated')}</dt><dd>${f.date(generatedAt)} · ${t(language, 'appVersion')} ${escapeHtml(appVersion)}</dd>
 </dl>
+${verdictSection(language, c.verdict, c.acceptance, new Map(c.questions.map((q) => [q.questionId, q.ref])), 'verdictOfCandidate')}
 ${sections}
 ${regressions.length ? `<section><h2>${t(language, 'regressionsTitle')}</h2><ul>${regressions.map((q) => `<li><strong>${escapeHtml(q.ref)}</strong> ${escapeHtml(q.text)}: ${escapeHtml(q.reasons.map((r) => reasonLabel(language, r)).join(', '))}</li>`).join('')}</ul></section>` : ''}
 <section><h2>${t(language, 'perQuestion')}</h2>${table(qHead, qRows, [false, false, false, false, true, ...ks.map(() => true), true, false])}</section>
