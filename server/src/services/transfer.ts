@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { APP_ID } from '../config.ts';
 import { transaction } from '../db/database.ts';
 import type { Dataset, Language, Question, RunResult } from '../domain/types.ts';
-import { datasetInput, endpointInput, judgeInput, questionInput, RESOURCE_ID, type QuestionInput } from '../domain/validation.ts';
+import { criteriaInput, datasetInput, endpointInput, judgeInput, questionInput, RESOURCE_ID, type QuestionInput } from '../domain/validation.ts';
 import { HttpError } from '../http.ts';
 import { parseCsv, toCsv } from './csv.ts';
 import type { Store } from './store.ts';
@@ -22,6 +22,7 @@ const questionDoc = (q: Question) => ({
   referenceAnswer: q.referenceAnswer,
   tags: q.tags,
   notes: q.notes,
+  critical: q.critical,
 });
 
 export function datasetDocument(store: Store, dataset: Dataset, appVersion: string) {
@@ -93,6 +94,7 @@ const CSV_COLUMNS = {
   reference: { en: 'reference_answer', fi: 'viitevastaus' },
   tags: { en: 'tags', fi: 'avainsanat' },
   notes: { en: 'notes', fi: 'muistiinpanot' },
+  critical: { en: 'critical', fi: 'kriittinen' },
 } as const;
 type CsvColumn = keyof typeof CSV_COLUMNS;
 
@@ -103,6 +105,10 @@ const KIND_WORDS: Record<string, 'answerable' | 'abstain'> = {
   kieltäytyminen: 'abstain',
 };
 const kindWord = (kind: 'answerable' | 'abstain', language: Language) => (language === 'fi' ? (kind === 'abstain' ? 'kieltäytyminen' : 'vastattava') : kind);
+
+const YES = { en: 'yes', fi: 'kyllä' } as const;
+/** An empty cell is a question that is not critical. Undefined: a word that is not known. */
+const yesNoWord = (text: string): boolean | undefined => ({ '': false, no: false, ei: false, false: false, yes: true, kyllä: true, true: true })[text.toLowerCase()];
 
 export function questionsCsv(store: Store, datasetId: string, language: Language): string {
   const columns = Object.keys(CSV_COLUMNS) as CsvColumn[];
@@ -117,6 +123,7 @@ export function questionsCsv(store: Store, datasetId: string, language: Language
       q.referenceAnswer,
       q.tags.join('|'),
       q.notes,
+      q.critical ? YES[language] : '',
     ]);
   }
   return toCsv(rows, language);
@@ -152,6 +159,11 @@ export function questionsFromCsv(text: string): QuestionInput[] {
       issues.push({ path: `line ${line}`, message: `Unknown kind ${kindText}` });
       return;
     }
+    const critical = yesNoWord(cell(row, 'critical'));
+    if (critical === undefined) {
+      issues.push({ path: `line ${line}`, message: `Unknown value of critical: ${cell(row, 'critical').slice(0, 50)}` });
+      return;
+    }
     const result = questionInput.safeParse({
       ref: cell(row, 'ref'),
       text: cell(row, 'question'),
@@ -160,6 +172,7 @@ export function questionsFromCsv(text: string): QuestionInput[] {
       referenceAnswer: cell(row, 'reference'),
       tags: split(cell(row, 'tags')),
       notes: cell(row, 'notes'),
+      critical,
     });
     if (result.success) out.push(result.data);
     else for (const issue of result.error.issues) issues.push({ path: `line ${line}${issue.path.length ? `.${issue.path.join('.')}` : ''}`, message: issue.message });
@@ -175,7 +188,10 @@ export function exportInstallation(store: Store, appVersion: string) {
   const datasets = store.allDatasets().filter((d) => !d.demo);
   const endpoints = store.allEndpoints().filter((e) => !e.demo);
   const judges = store.allJudges();
-  const runs = store.allRuns().filter((r) => !r.demo);
+  const [datasetIds, endpointIds] = [new Set(datasets.map((d) => d.id)), new Set(endpoints.map((e) => e.id))];
+  // Also without the runs that people have made of the demo dataset, which could not be imported without it.
+  const runs = store.allRuns().filter((r) => !r.demo && datasetIds.has(r.datasetId));
+  const ofExported = (x: { datasetId: string; endpointId: string }) => datasetIds.has(x.datasetId) && endpointIds.has(x.endpointId);
   const data = {
     datasets: datasets.map((d) => ({
       id: d.id,
@@ -205,7 +221,10 @@ export function exportInstallation(store: Store, appVersion: string) {
       id: r.id,
       datasetId: r.datasetId,
       datasetName: r.datasetName,
-      endpointId: r.endpointId,
+      datasetVersion: r.datasetVersion,
+      datasetUpdatedAt: r.datasetUpdatedAt,
+      endpointId: r.endpointId && endpointIds.has(r.endpointId) ? r.endpointId : null,
+      endpointVersion: r.endpointVersion,
       endpoint: r.endpoint,
       judgeId: r.judgeId,
       judgeName: r.judgeName,
@@ -215,12 +234,16 @@ export function exportInstallation(store: Store, appVersion: string) {
       kValues: r.kValues,
       concurrency: r.concurrency,
       summary: r.summary,
+      verdict: r.verdict,
+      acceptance: r.acceptance,
       error: r.error,
       createdAt: r.createdAt,
       startedAt: r.startedAt,
       finishedAt: r.finishedAt,
       results: store.runResults(r.id).map((x) => ({ ...withoutRunId(x), referenceAnswer: store.referenceAnswerOf(x.id) })),
     })),
+    criteria: store.allCriteria().filter(ofExported),
+    baselines: store.allBaselines().filter(ofExported).map(({ current: _current, ...b }) => b),
   };
   return {
     format: EXPORT_FORMAT,
@@ -237,6 +260,8 @@ export function exportInstallation(store: Store, appVersion: string) {
       judges: data.judges.length,
       runs: data.runs.length,
       results: data.runs.reduce((n, r) => n + r.results.length, 0),
+      criteria: data.criteria.length,
+      baselines: data.baselines.length,
     },
   };
 }
@@ -250,6 +275,35 @@ const id = z.string().regex(RESOURCE_ID);
 const time = z.string().max(40);
 const meta = { id, version: z.number().int().min(1), createdAt: time, updatedAt: time };
 
+const version = z.number().int().min(1).nullable();
+const decider = z.object({ id: z.string().max(80).nullable(), name: z.string().max(200) });
+const figure = z.number().nullable();
+const verdictCheck = z.object({
+  criterion: z.enum(['minimum', 'maximum', 'max_decrease', 'max_increase', 'max_regressed', 'critical_questions']),
+  metric: z.string().max(100).nullable(),
+  result: z.enum(['met', 'not_met', 'not_checked']),
+  limit: z.number(),
+  value: figure,
+  runValue: figure,
+  baselineValue: figure,
+  questionIds: z.array(id).max(100),
+});
+const verdict = z.object({
+  status: z.enum(['passed', 'failed', 'not_judged']),
+  reason: z.enum(['no_criteria', 'no_baseline', 'is_baseline', 'not_measured', 'run_not_completed']).nullable(),
+  reasons: z.array(verdictCheck).max(50),
+  met: z.array(verdictCheck).max(50),
+  judgedAt: time.nullable(),
+  criteria: criteriaInput.nullable(),
+  criteriaVersion: version,
+  baseline: z.object({ id, runId: id, runLabel: z.string().max(200), approvedAt: time }).nullable(),
+  datasetVersion: version,
+  datasetUpdatedAt: time.nullable(),
+  endpointVersion: version,
+  appVersion: z.string().max(50).nullable(),
+});
+
+// What has a default here is not in exports of 0.2.1 and earlier.
 const importSchema = z.object({
   datasets: z
     .array(
@@ -273,7 +327,10 @@ const importSchema = z.object({
         id,
         datasetId: id,
         datasetName: z.string().max(200),
+        datasetVersion: version.default(null),
+        datasetUpdatedAt: time.nullable().default(null),
         endpointId: id.nullable(),
+        endpointVersion: version.default(null),
         endpoint: z.object({ id, name: z.string().max(200), adapter: z.enum(['rest', 'fixture']), settings: z.record(z.string(), z.unknown()) }),
         judgeId: id.nullable(),
         judgeName: z.string().max(200).nullable(),
@@ -283,6 +340,8 @@ const importSchema = z.object({
         kValues: z.array(z.number().int().min(1).max(100)).min(1).max(10),
         concurrency: z.number().int().min(1).max(8),
         summary: z.record(z.string(), z.unknown()).nullable(),
+        verdict: verdict.nullable().default(null),
+        acceptance: z.object({ comment: z.string().min(1).max(2000), acceptedBy: decider, acceptedAt: time }).nullable().default(null),
         error: z.string().max(1000).nullable(),
         createdAt: time,
         startedAt: time.nullable(),
@@ -296,6 +355,7 @@ const importSchema = z.object({
               ref: z.string().max(80),
               questionText: z.string().max(4000),
               kind: z.enum(['answerable', 'abstain']),
+              critical: z.boolean().default(false),
               expectedSources: z.array(z.object({ id: z.string().max(500), grade: z.number().int().min(1).max(3) })).max(100),
               referenceAnswer: z.string().max(10_000),
               status: z.enum(['pending', 'ok', 'error']),
@@ -316,6 +376,25 @@ const importSchema = z.object({
       }),
     )
     .max(10_000),
+  criteria: z.array(z.object({ datasetId: id, endpointId: id, criteria: criteriaInput, version: z.number().int().min(1), updatedAt: time })).max(10_000).default([]),
+  baselines: z
+    .array(
+      z.object({
+        id,
+        datasetId: id,
+        endpointId: id,
+        runId: id.nullable(),
+        runLabel: z.string().max(200),
+        runCreatedAt: time,
+        comment: z.string().min(1).max(2000),
+        approvedBy: decider,
+        approvedAt: time,
+        endedAt: time.nullable(),
+        endedBy: decider.nullable(),
+      }),
+    )
+    .max(10_000)
+    .default([]),
 });
 
 /** Imports an installation export into an empty installation, all or nothing, keeping ids, versions and times. */
@@ -337,6 +416,19 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
     if (r.endpointId && !endpointIds.has(r.endpointId)) throw new HttpError(400, 'validation', undefined, [{ path: `data.runs.${i}.endpointId`, message: 'Unknown endpoint' }]);
     if (r.judgeId && !judgeIds.has(r.judgeId)) throw new HttpError(400, 'validation', undefined, [{ path: `data.runs.${i}.judgeId`, message: 'Unknown judge' }]);
   });
+  const runs = new Map(data.runs.map((r) => [r.id, r]));
+  for (const list of ['criteria', 'baselines'] as const) {
+    data[list].forEach((x, i) => {
+      if (!datasetIds.has(x.datasetId)) throw new HttpError(400, 'validation', undefined, [{ path: `data.${list}.${i}.datasetId`, message: 'Unknown dataset' }]);
+      if (!endpointIds.has(x.endpointId)) throw new HttpError(400, 'validation', undefined, [{ path: `data.${list}.${i}.endpointId`, message: 'Unknown endpoint' }]);
+    });
+  }
+  data.baselines.forEach((b, i) => {
+    const run = b.runId ? runs.get(b.runId) : undefined;
+    // Only an approval that has ended can be without its run.
+    const right = run ? run.datasetId === b.datasetId && run.endpointId === b.endpointId && run.status === 'completed' : !b.runId && b.endedAt !== null;
+    if (!right) throw new HttpError(400, 'validation', undefined, [{ path: `data.baselines.${i}.runId`, message: 'Not a completed run of this dataset and endpoint' }]);
+  });
 
   return transaction(store.db, () => {
     if (!store.isEmpty()) throw new HttpError(409, 'not_empty');
@@ -350,9 +442,9 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
         for (const raw of d.questions) {
           const q = questionInput.parse(raw);
           db.prepare(
-            `INSERT INTO questions (id, dataset_id, position, ref, text, kind, expected_sources, reference_answer, tags, notes, version, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          ).run(raw.id, d.id, raw.position, q.ref, q.text, q.kind, JSON.stringify(q.expectedSources), q.referenceAnswer, JSON.stringify(q.tags), q.notes, raw.version, raw.createdAt, raw.updatedAt);
+            `INSERT INTO questions (id, dataset_id, position, ref, text, kind, expected_sources, reference_answer, tags, notes, critical, version, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(raw.id, d.id, raw.position, q.ref, q.text, q.kind, JSON.stringify(q.expectedSources), q.referenceAnswer, JSON.stringify(q.tags), q.notes, q.critical ? 1 : 0, raw.version, raw.createdAt, raw.updatedAt);
         }
       }
       for (const { meta: e, input } of endpoints) {
@@ -374,13 +466,17 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
       }
       for (const r of data.runs) {
         db.prepare(
-          `INSERT INTO runs (id, dataset_id, dataset_name, endpoint_id, endpoint_snapshot, judge_id, judge_name, judge_model, label, status, k_values, concurrency,
-           summary, error, demo, created_at, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+          `INSERT INTO runs (id, dataset_id, dataset_name, dataset_version, dataset_updated_at, endpoint_id, endpoint_version, endpoint_snapshot, judge_id, judge_name,
+           judge_model, label, status, k_values, concurrency, summary, verdict, acceptance, error, demo, created_at, started_at, finished_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
         ).run(
           r.id,
           r.datasetId,
           r.datasetName,
+          r.datasetVersion,
+          r.datasetUpdatedAt,
           r.endpointId,
+          r.endpointVersion,
           JSON.stringify(r.endpoint),
           r.judgeId,
           r.judgeName,
@@ -390,6 +486,9 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
           JSON.stringify(r.kValues),
           r.concurrency,
           r.summary ? JSON.stringify(r.summary) : null,
+          // A verdict that was never given is not kept either.
+          r.verdict?.judgedAt ? JSON.stringify(r.verdict) : null,
+          r.acceptance ? JSON.stringify(r.acceptance) : null,
           r.error,
           r.createdAt,
           r.startedAt,
@@ -397,8 +496,8 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
         );
         for (const x of r.results) {
           db.prepare(
-            `INSERT INTO run_results (id, run_id, question_id, position, ref, question_text, kind, expected_sources, reference_answer, status, error_code, error_message,
-             latency_ms, retrieved, answer, cited_ids, warnings, retrieval, citations, abstention, judge) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO run_results (id, run_id, question_id, position, ref, question_text, kind, critical, expected_sources, reference_answer, status, error_code, error_message,
+             latency_ms, retrieved, answer, cited_ids, warnings, retrieval, citations, abstention, judge) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             x.id,
             r.id,
@@ -407,6 +506,7 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
             x.ref,
             x.questionText,
             x.kind,
+            x.critical ? 1 : 0,
             JSON.stringify(x.expectedSources),
             x.referenceAnswer,
             x.status,
@@ -424,6 +524,29 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
           );
         }
       }
+      for (const c of data.criteria) {
+        db.prepare('INSERT INTO criteria (dataset_id, endpoint_id, criteria, version, updated_at) VALUES (?, ?, ?, ?, ?)').run(c.datasetId, c.endpointId, JSON.stringify(c.criteria), c.version, c.updatedAt);
+      }
+      for (const b of data.baselines) {
+        db.prepare(
+          `INSERT INTO baselines (id, dataset_id, endpoint_id, run_id, run_label, run_created_at, comment, approved_by, approved_by_name, created_at, ended_at, ended_by, ended_by_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          b.id,
+          b.datasetId,
+          b.endpointId,
+          b.runId,
+          b.runLabel,
+          b.runCreatedAt,
+          b.comment,
+          b.approvedBy.id,
+          b.approvedBy.name,
+          b.approvedAt,
+          b.endedAt,
+          b.endedBy?.id ?? null,
+          b.endedBy?.name ?? '',
+        );
+      }
     } catch (err) {
       if (err instanceof Error && /constraint failed/.test(err.message)) throw new HttpError(400, 'validation', 'Duplicate or inconsistent ids in the document');
       throw err;
@@ -434,6 +557,8 @@ export function importInstallation(store: Store, body: unknown): Record<string, 
       endpoints: data.endpoints.length,
       judges: data.judges.length,
       runs: data.runs.length,
+      criteria: data.criteria.length,
+      baselines: data.baselines.length,
     };
   });
 }

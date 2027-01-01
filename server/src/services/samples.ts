@@ -23,8 +23,8 @@ function datasetFile(language: Language) {
 function questionsCsvFile(language: Language): string {
   const header =
     language === 'fi'
-      ? ['viite', 'kysymys', 'tyyppi', 'odotetut_lähteet', 'arvosanat', 'viitevastaus', 'avainsanat', 'muistiinpanot']
-      : ['ref', 'question', 'kind', 'expected_sources', 'grades', 'reference_answer', 'tags', 'notes'];
+      ? ['viite', 'kysymys', 'tyyppi', 'odotetut_lähteet', 'arvosanat', 'viitevastaus', 'avainsanat', 'muistiinpanot', 'kriittinen']
+      : ['ref', 'question', 'kind', 'expected_sources', 'grades', 'reference_answer', 'tags', 'notes', 'critical'];
   const kind = (k: string) => (language === 'fi' ? (k === 'abstain' ? 'kieltäytyminen' : 'vastattava') : k);
   return toCsv(
     [
@@ -38,6 +38,7 @@ function questionsCsvFile(language: Language): string {
         q.referenceAnswer,
         q.tags.join('|'),
         q.notes,
+        q.critical ? (language === 'fi' ? 'kyllä' : 'yes') : '',
       ]),
     ],
     language,

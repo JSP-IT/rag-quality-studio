@@ -14,6 +14,7 @@ import type { AnswerJudge, RetrievalAdapter } from './adapters/types.ts';
 import type { Endpoint, Judge } from './domain/types.ts';
 import { CSRF_HEADER, CSRF_VALUE, HttpError, languageOf, messageFor } from './http.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
+import { registerBaselineRoutes } from './routes/baselines.ts';
 import { registerDatasetRoutes } from './routes/datasets.ts';
 import { registerEndpointRoutes } from './routes/endpoints.ts';
 import { registerMetaRoutes } from './routes/meta.ts';
@@ -222,6 +223,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   await registerDatasetRoutes(app, ctx);
   await registerEndpointRoutes(app, ctx);
   await registerRunRoutes(app, ctx);
+  await registerBaselineRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
 
   // Both in a scope of their own: one answers errors with a page, and only the other reads a form.

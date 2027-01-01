@@ -204,4 +204,46 @@ CREATE TABLE idempotency_keys (
 CREATE INDEX idempotency_keys_run ON idempotency_keys (run_id);
 `,
   },
+  {
+    version: 5,
+    name: 'acceptance criteria, approved baselines and verdicts',
+    sql: `
+ALTER TABLE questions ADD COLUMN critical INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE run_results ADD COLUMN critical INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE runs ADD COLUMN dataset_version INTEGER;
+ALTER TABLE runs ADD COLUMN dataset_updated_at TEXT;
+ALTER TABLE runs ADD COLUMN endpoint_version INTEGER;
+ALTER TABLE runs ADD COLUMN verdict TEXT;
+ALTER TABLE runs ADD COLUMN acceptance TEXT;
+
+CREATE TABLE criteria (
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+  criteria TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (dataset_id, endpoint_id)
+);
+CREATE INDEX criteria_endpoint ON criteria (endpoint_id);
+
+CREATE TABLE baselines (
+  id TEXT PRIMARY KEY,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+  run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
+  run_label TEXT NOT NULL,
+  run_created_at TEXT NOT NULL,
+  comment TEXT NOT NULL,
+  approved_by TEXT,
+  approved_by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  ended_at TEXT,
+  ended_by TEXT,
+  ended_by_name TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX baselines_current ON baselines (dataset_id, endpoint_id) WHERE ended_at IS NULL;
+CREATE INDEX baselines_endpoint ON baselines (endpoint_id);
+CREATE INDEX baselines_run ON baselines (run_id);
+`,
+  },
 ];

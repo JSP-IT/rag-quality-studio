@@ -59,6 +59,10 @@
       "description": "Evaluation runs and their results."
     },
     {
+      "name": "baselines",
+      "description": "Approved baselines, acceptance criteria and the verdicts of runs."
+    },
+    {
       "name": "reports",
       "description": "Reports and baseline versus candidate comparisons."
     },
@@ -1180,7 +1184,7 @@
         ],
         "operationId": "deleteDataset",
         "summary": "Delete a dataset",
-        "description": "Deletes the dataset, its questions and its runs. Refused while a run of it is in progress. An operator can delete only a dataset that is their own and has no runs of others (403 not_own_work). Level: operator or administrator.",
+        "description": "Deletes the dataset, its questions and its runs. Refused while a run of it is in progress (409 run_active) and while it has an approved baseline (409 baseline_in_use). An operator can delete only a dataset that is their own and has no runs of others (403 not_own_work). Level: operator or administrator.",
         "x-access": "work",
         "parameters": [
           {
@@ -1329,6 +1333,7 @@
                             "travel"
                           ],
                           "notes": "",
+                          "critical": false,
                           "position": 1,
                           "version": 1,
                           "createdAt": "2026-12-18T09:05:00.000Z",
@@ -1432,6 +1437,7 @@
                         "travel"
                       ],
                       "notes": "",
+                      "critical": false,
                       "position": 1,
                       "version": 1,
                       "createdAt": "2026-12-18T09:05:00.000Z",
@@ -1910,7 +1916,7 @@
         ],
         "operationId": "deleteEndpoint",
         "summary": "Delete an endpoint",
-        "description": "Past runs keep a copy of its settings. Refused while a run uses it. Level: administrator.",
+        "description": "Past runs keep a copy of its settings; its acceptance criteria and the history of its approved baselines are deleted. Refused while a run uses it (409 run_active) and while it has an approved baseline (409 baseline_in_use). Level: administrator.",
         "x-access": "admin",
         "parameters": [
           {
@@ -2506,6 +2512,9 @@
         "x-access": "read",
         "parameters": [
           {
+            "$ref": "#/components/parameters/DatasetFilter"
+          },
+          {
             "$ref": "#/components/parameters/Limit"
           },
           {
@@ -2663,7 +2672,7 @@
         ],
         "operationId": "deleteRun",
         "summary": "Delete a run",
-        "description": "Refused while the run is in progress. An operator can delete only their own runs (403 not_own_work). Level: operator or administrator.",
+        "description": "Refused while the run is in progress (409 run_active) and while it is an approved baseline (409 baseline_in_use). An operator can delete only their own runs (403 not_own_work). Level: operator or administrator.",
         "x-access": "work",
         "parameters": [
           {
@@ -2839,6 +2848,648 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs/{id}/verdict": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "getRunVerdict",
+        "summary": "Whether a run met the criteria",
+        "description": "The verdict that was given when the run finished, with the reasons and everything it was based on. Passing does not prove that the answers are right, and the scores of a language model are never a criterion. A run that has not finished is not_judged with the reason run_not_completed. Level: any.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVerdict"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "A run that failed",
+                    "value": {
+                      "runId": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+                      "runStatus": "completed",
+                      "datasetId": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                      "endpointId": "5d0c9a1e-2b3f-4c6d-8e7f-9a0b1c2d3e4f",
+                      "status": "failed",
+                      "reason": null,
+                      "reasons": [
+                        {
+                          "criterion": "max_decrease",
+                          "metric": "recall@5",
+                          "result": "not_met",
+                          "limit": 5,
+                          "value": 8,
+                          "runValue": 0.82,
+                          "baselineValue": 0.9,
+                          "questionIds": []
+                        },
+                        {
+                          "criterion": "critical_questions",
+                          "metric": null,
+                          "result": "not_met",
+                          "limit": 0,
+                          "value": 1,
+                          "runValue": null,
+                          "baselineValue": null,
+                          "questionIds": [
+                            "9b2d7e61-1c3a-4f0e-8d5b-6a7c8e9f0a1b"
+                          ]
+                        }
+                      ],
+                      "met": [
+                        {
+                          "criterion": "minimum",
+                          "metric": "recall@5",
+                          "result": "met",
+                          "limit": 0.8,
+                          "value": 0.82,
+                          "runValue": 0.82,
+                          "baselineValue": null,
+                          "questionIds": []
+                        },
+                        {
+                          "criterion": "maximum",
+                          "metric": "errorRate",
+                          "result": "met",
+                          "limit": 0.05,
+                          "value": 0,
+                          "runValue": 0,
+                          "baselineValue": null,
+                          "questionIds": []
+                        }
+                      ],
+                      "judgedAt": "2026-12-25T09:42:00.000Z",
+                      "criteria": {
+                        "k": 5,
+                        "recall": {
+                          "min": 0.8,
+                          "maxDecreasePoints": 5
+                        },
+                        "hitRate": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "mrr": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "citationPrecision": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "retrievedSupportRate": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "errorRate": {
+                          "max": 0.05,
+                          "maxIncreasePoints": null
+                        },
+                        "maxRegressed": null,
+                        "criticalQuestions": true
+                      },
+                      "criteriaVersion": 2,
+                      "baseline": {
+                        "id": "0c7a5b1e-6d2f-4a3b-9c8d-7e6f5a4b3c2d",
+                        "runId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+                        "runLabel": "Release 1.4",
+                        "approvedAt": "2026-12-18T10:00:00.000Z"
+                      },
+                      "datasetVersion": 3,
+                      "datasetUpdatedAt": "2026-12-18T09:30:00.000Z",
+                      "endpointVersion": 1,
+                      "appVersion": "0.3.0",
+                      "acceptance": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "postRunVerdict",
+        "summary": "Judge a run that has not been judged",
+        "description": "For a completed run from before the criteria or the baseline: judges it with those of this moment. A run that has passed or failed is not judged again (409 already_judged), because changed criteria apply to new runs. Also 409: run_not_completed, no_criteria, endpoint_deleted. Level: operator or administrator.",
+        "x-access": "work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVerdict"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs/{id}/acceptance": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "put": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "putRunAcceptance",
+        "summary": "Accept a run that failed",
+        "description": "A person accepts the run knowingly, with a comment. The verdict stays failed. Programs cannot do this (403 people_only), and a run that did not fail does not need it (409 not_failed). Level: operator or administrator.",
+        "x-access": "work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "A known reason",
+                  "value": {
+                    "comment": "The source was moved on purpose. The dataset will be corrected."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVerdict"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "deleteRunAcceptance",
+        "summary": "Take the acceptance away",
+        "description": "The run is again one that failed and that nobody has accepted. Programs cannot do this (403 people_only). Level: operator or administrator.",
+        "x-access": "work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVerdict"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/datasets/{id}/criteria/{endpointId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        },
+        {
+          "$ref": "#/components/parameters/EndpointId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "getCriteria",
+        "summary": "Get the acceptance criteria",
+        "description": "Of a dataset and an endpoint. When none have been saved, the version is 0 and every criterion is empty. Level: any.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CriteriaRecord"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Criteria",
+                    "value": {
+                      "datasetId": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                      "endpointId": "5d0c9a1e-2b3f-4c6d-8e7f-9a0b1c2d3e4f",
+                      "criteria": {
+                        "k": 5,
+                        "recall": {
+                          "min": 0.8,
+                          "maxDecreasePoints": 5
+                        },
+                        "hitRate": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "mrr": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "citationPrecision": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "retrievedSupportRate": {
+                          "min": null,
+                          "maxDecreasePoints": null
+                        },
+                        "errorRate": {
+                          "max": 0.05,
+                          "maxIncreasePoints": null
+                        },
+                        "maxRegressed": null,
+                        "criticalQuestions": true
+                      },
+                      "version": 2,
+                      "updatedAt": "2026-12-18T10:05:00.000Z"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "putCriteria",
+        "summary": "Replace the acceptance criteria",
+        "description": "They apply to the runs that finish after this; earlier verdicts stay. An empty object removes every criterion. Send If-Match to refuse a change based on an older version; \"0\" when there were none. Level: operator or administrator.",
+        "x-access": "work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Some criteria",
+                  "value": {
+                    "k": 5,
+                    "recall": {
+                      "min": 0.8,
+                      "maxDecreasePoints": 5
+                    },
+                    "errorRate": {
+                      "max": 0.05
+                    },
+                    "criticalQuestions": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CriteriaRecord"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version, for If-Match.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          }
+        }
+      }
+    },
+    "/baselines": {
+      "get": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "listBaselines",
+        "summary": "List approved baselines",
+        "description": "With datasetId and endpointId the list has the approved baseline of that pair as its only item, or nothing. With history=true also the approvals that have ended, the newest first. Level: any.",
+        "x-access": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DatasetFilter"
+          },
+          {
+            "$ref": "#/components/parameters/EndpointFilter"
+          },
+          {
+            "$ref": "#/components/parameters/History"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaselinePage"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "The approved baseline of a dataset and an endpoint",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "0c7a5b1e-6d2f-4a3b-9c8d-7e6f5a4b3c2d",
+                          "datasetId": "3f6c1f2e-8a41-4c55-9b7d-0d2a6c9e4b10",
+                          "endpointId": "5d0c9a1e-2b3f-4c6d-8e7f-9a0b1c2d3e4f",
+                          "runId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+                          "runLabel": "Release 1.4",
+                          "runCreatedAt": "2026-12-18T09:40:00.000Z",
+                          "comment": "Checked with the support team. The reference until the next release.",
+                          "approvedBy": {
+                            "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2910",
+                            "name": "Aino Example"
+                          },
+                          "approvedAt": "2026-12-18T10:00:00.000Z",
+                          "current": true,
+                          "endedAt": null,
+                          "endedBy": null
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "createBaseline",
+        "summary": "Approve a run as the baseline",
+        "description": "A person approves a completed run as the baseline of its dataset and endpoint. The earlier approval ends and stays as history. Programs cannot do this (403 people_only). 409: run_not_completed, already_baseline, endpoint_deleted. Level: operator or administrator.",
+        "x-access": "work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The request body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaselineInput"
+              },
+              "examples": {
+                "example": {
+                  "summary": "An approval",
+                  "value": {
+                    "runId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+                    "comment": "Checked with the support team. The reference until the next release."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Baseline"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/baselines/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "baselines"
+        ],
+        "operationId": "deleteBaseline",
+        "summary": "Take an approval away",
+        "description": "The dataset and the endpoint then have no approved baseline. The approval stays as history. Programs cannot do this (403 people_only). One that has ended already is refused (409 approval_ended). Level: operator or administrator.",
+        "x-access": "work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken away."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -3056,7 +3707,7 @@
         ],
         "operationId": "exportInstallation",
         "summary": "Export everything",
-        "description": "All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials, people, the audit log or demo data. Level: administrator.",
+        "description": "All datasets, endpoints, judges, runs, acceptance criteria and approved baselines as one rag-quality-studio-export document, without credentials, people, the audit log or demo data. Level: administrator.",
         "x-access": "admin",
         "parameters": [
           {
@@ -3143,6 +3794,983 @@
   },
   "components": {
     "schemas": {
+      "Criteria": {
+        "type": "object",
+        "description": "What a run has to reach. Every part is optional, and what is left out is null. The score of a language model is never a criterion.",
+        "properties": {
+          "k": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "The k of recall and hit rate; null: the largest k of the run.",
+                "minimum": 1,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recall": {
+            "type": "object",
+            "description": "Mean recall@k.",
+            "properties": {
+              "min": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The smallest value that is enough.",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxDecreasePoints": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest decrease from the approved baseline in percentage points (1 = 0.01).",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": []
+          },
+          "hitRate": {
+            "type": "object",
+            "description": "Hit rate@k.",
+            "properties": {
+              "min": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The smallest value that is enough.",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxDecreasePoints": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest decrease from the approved baseline in percentage points (1 = 0.01).",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": []
+          },
+          "mrr": {
+            "type": "object",
+            "description": "MRR.",
+            "properties": {
+              "min": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The smallest value that is enough.",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxDecreasePoints": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest decrease from the approved baseline in percentage points (1 = 0.01).",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": []
+          },
+          "citationPrecision": {
+            "type": "object",
+            "description": "Cited sources that are expected.",
+            "properties": {
+              "min": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The smallest value that is enough.",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxDecreasePoints": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest decrease from the approved baseline in percentage points (1 = 0.01).",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": []
+          },
+          "retrievedSupportRate": {
+            "type": "object",
+            "description": "Cited sources that were retrieved.",
+            "properties": {
+              "min": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The smallest value that is enough.",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxDecreasePoints": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest decrease from the approved baseline in percentage points (1 = 0.01).",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": []
+          },
+          "errorRate": {
+            "type": "object",
+            "description": "Share of failed requests.",
+            "properties": {
+              "max": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest share that is allowed.",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxIncreasePoints": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "description": "The largest increase from the approved baseline in percentage points.",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": []
+          },
+          "maxRegressed": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "How many questions may have regressed from the approved baseline.",
+                "minimum": 0,
+                "maximum": 5000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criticalQuestions": {
+            "type": "boolean",
+            "description": "No critical question may fail or be worse than in the approved baseline."
+          }
+        },
+        "required": []
+      },
+      "CriteriaRecord": {
+        "type": "object",
+        "description": "The acceptance criteria of a dataset and an endpoint.",
+        "properties": {
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "endpointId": {
+            "type": "string",
+            "description": "The endpoint."
+          },
+          "criteria": {
+            "$ref": "#/components/schemas/Criteria"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version, also sent as the ETag; 0 when no criteria have been saved.",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Last changed.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "datasetId",
+          "endpointId",
+          "criteria",
+          "version",
+          "updatedAt"
+        ]
+      },
+      "BaselineInput": {
+        "type": "object",
+        "description": "A run to approve as the baseline of its dataset and endpoint.",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "A completed run."
+          },
+          "comment": {
+            "type": "string",
+            "description": "Why this run is good enough to compare with.",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "runId",
+          "comment"
+        ]
+      },
+      "Baseline": {
+        "type": "object",
+        "description": "The approval of a run as the baseline of its dataset and endpoint.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable UUID of the approval.",
+            "format": "uuid"
+          },
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "endpointId": {
+            "type": "string",
+            "description": "The endpoint."
+          },
+          "runId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The approved run; null when it was deleted after the approval had ended."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runLabel": {
+            "type": "string",
+            "description": "Label of the run."
+          },
+          "runCreatedAt": {
+            "type": "string",
+            "description": "When the run was started.",
+            "format": "date-time"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Comment of the person who approved it."
+          },
+          "approvedBy": {
+            "type": "object",
+            "description": "Who approved it.",
+            "properties": {
+              "id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "The id of the person."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "The name at that time; empty when nobody signs in."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "approvedAt": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the approval is in force. A dataset and an endpoint have at most one such approval."
+          },
+          "endedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When another run was approved instead, or the approval was taken away.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedBy": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Who ended it.",
+                "properties": {
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The id of the person."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name at that time; empty when nobody signs in."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "datasetId",
+          "endpointId",
+          "runId",
+          "runLabel",
+          "runCreatedAt",
+          "comment",
+          "approvedBy",
+          "approvedAt",
+          "current",
+          "endedAt",
+          "endedBy"
+        ]
+      },
+      "VerdictCheck": {
+        "type": "object",
+        "description": "One criterion and what the run had.",
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "description": "minimum and maximum: of a figure. max_decrease and max_increase: from the approved baseline, in percentage points. max_regressed and critical_questions: a number of questions.",
+            "enum": [
+              "minimum",
+              "maximum",
+              "max_decrease",
+              "max_increase",
+              "max_regressed",
+              "critical_questions"
+            ]
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The figure, such as mrr, recall@5, hit@5, citations.citationPrecision, citations.retrievedSupportRate or errorRate; null for the criteria of questions."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "type": "string",
+            "description": "Result.",
+            "enum": [
+              "met",
+              "not_met",
+              "not_checked"
+            ]
+          },
+          "limit": {
+            "type": "number",
+            "description": "The limit of the criterion."
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "number",
+                "description": "What was compared with the limit, in the same unit; null when it was not known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runValue": {
+            "oneOf": [
+              {
+                "type": "number",
+                "description": "The figure of the run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baselineValue": {
+            "oneOf": [
+              {
+                "type": "number",
+                "description": "The figure of the approved baseline."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The questions that count, at most the first 100; value tells how many there are."
+          }
+        },
+        "required": [
+          "criterion",
+          "metric",
+          "result",
+          "limit",
+          "value",
+          "runValue",
+          "baselineValue",
+          "questionIds"
+        ]
+      },
+      "Verdict": {
+        "type": "object",
+        "description": "Whether a run met the criteria, as the criteria and the approved baseline were when it was judged. It does not change afterwards.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "passed: every criterion was met. failed: at least one was not. not_judged: see reason. Passing does not prove that the answers are right.",
+            "enum": [
+              "passed",
+              "failed",
+              "not_judged"
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Why the run was not judged: no_criteria, no_baseline (a criterion needs an approved baseline), is_baseline (the run is the approved baseline itself), not_measured (the run or the baseline has no value for a figure) or run_not_completed.",
+                "enum": [
+                  "no_criteria",
+                  "no_baseline",
+                  "is_baseline",
+                  "not_measured",
+                  "run_not_completed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerdictCheck"
+            },
+            "description": "The criteria that were not met or could not be checked."
+          },
+          "met": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerdictCheck"
+            },
+            "description": "The criteria that were met."
+          },
+          "judgedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteria": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteriaVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "The version of the criteria that were used."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseline": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "The approved baseline that the run was judged against; null when there was none.",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The approval."
+                  },
+                  "runId": {
+                    "type": "string",
+                    "description": "The run."
+                  },
+                  "runLabel": {
+                    "type": "string",
+                    "description": "Its label."
+                  },
+                  "approvedAt": {
+                    "type": "string",
+                    "description": "When it was approved.",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "runId",
+                  "runLabel",
+                  "approvedAt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datasetVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Version of the dataset at the start of the run; null for runs of earlier versions of the studio."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datasetUpdatedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When the dataset or one of its questions had last changed at the start of the run.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpointVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Version of the endpoint at the start of the run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appVersion": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The version of the studio that judged the run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "reasons",
+          "met",
+          "judgedAt",
+          "criteria",
+          "criteriaVersion",
+          "baseline",
+          "datasetVersion",
+          "datasetUpdatedAt",
+          "endpointVersion",
+          "appVersion"
+        ]
+      },
+      "AcceptanceInput": {
+        "type": "object",
+        "description": "The acceptance of a run that failed.",
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "Why the run is accepted although it did not meet the criteria.",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "comment"
+        ]
+      },
+      "Acceptance": {
+        "type": "object",
+        "description": "A person accepted the run knowingly although it did not meet the criteria. The verdict stays failed.",
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "Comment."
+          },
+          "acceptedBy": {
+            "type": "object",
+            "description": "Who accepted it.",
+            "properties": {
+              "id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "The id of the person."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "The name at that time; empty when nobody signs in."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "acceptedAt": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "comment",
+          "acceptedBy",
+          "acceptedAt"
+        ]
+      },
+      "RunVerdict": {
+        "type": "object",
+        "description": "The verdict of a run.",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "The run."
+          },
+          "runStatus": {
+            "type": "string",
+            "description": "Status of the run.",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "datasetId": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "endpointId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "passed: every criterion was met. failed: at least one was not. not_judged: see reason. Passing does not prove that the answers are right.",
+            "enum": [
+              "passed",
+              "failed",
+              "not_judged"
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Why the run was not judged: no_criteria, no_baseline (a criterion needs an approved baseline), is_baseline (the run is the approved baseline itself), not_measured (the run or the baseline has no value for a figure) or run_not_completed.",
+                "enum": [
+                  "no_criteria",
+                  "no_baseline",
+                  "is_baseline",
+                  "not_measured",
+                  "run_not_completed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerdictCheck"
+            },
+            "description": "The criteria that were not met or could not be checked."
+          },
+          "met": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerdictCheck"
+            },
+            "description": "The criteria that were met."
+          },
+          "judgedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteria": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteriaVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "The version of the criteria that were used."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseline": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "The approved baseline that the run was judged against; null when there was none.",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The approval."
+                  },
+                  "runId": {
+                    "type": "string",
+                    "description": "The run."
+                  },
+                  "runLabel": {
+                    "type": "string",
+                    "description": "Its label."
+                  },
+                  "approvedAt": {
+                    "type": "string",
+                    "description": "When it was approved.",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "runId",
+                  "runLabel",
+                  "approvedAt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datasetVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Version of the dataset at the start of the run; null for runs of earlier versions of the studio."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datasetUpdatedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When the dataset or one of its questions had last changed at the start of the run.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpointVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Version of the endpoint at the start of the run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appVersion": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The version of the studio that judged the run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "acceptance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Acceptance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runId",
+          "runStatus",
+          "datasetId",
+          "endpointId",
+          "status",
+          "reason",
+          "reasons",
+          "met",
+          "judgedAt",
+          "criteria",
+          "criteriaVersion",
+          "baseline",
+          "datasetVersion",
+          "datasetUpdatedAt",
+          "endpointVersion",
+          "appVersion",
+          "acceptance"
+        ]
+      },
       "Error": {
         "type": "object",
         "description": "An error, as the JSP-IT interoperability standard 1.0.0 describes.",
@@ -4214,6 +5842,10 @@
             "type": "string",
             "description": "Notes.",
             "maxLength": 2000
+          },
+          "critical": {
+            "type": "boolean",
+            "description": "Marked by a person: criteria can demand that none of these questions fails or gets worse."
           }
         },
         "required": [
@@ -4272,6 +5904,10 @@
             "type": "string",
             "description": "Notes."
           },
+          "critical": {
+            "type": "boolean",
+            "description": "Marked by a person: criteria can demand that none of these questions fails or gets worse."
+          },
           "position": {
             "type": "integer",
             "description": "Order in the dataset."
@@ -4302,6 +5938,7 @@
           "referenceAnswer",
           "tags",
           "notes",
+          "critical",
           "position",
           "version",
           "createdAt",
@@ -5142,6 +6779,40 @@
             "type": "string",
             "description": "Dataset name at the start."
           },
+          "datasetVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Version of the dataset at the start of the run; null for runs of earlier versions of the studio."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datasetUpdatedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "When the dataset or one of its questions had last changed at the start of the run.",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpointVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Version of the endpoint at the start of the run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "endpointId": {
             "oneOf": [
               {
@@ -5228,6 +6899,23 @@
               }
             ]
           },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "acceptance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Acceptance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedBaseline": {
+            "type": "boolean",
+            "description": "Whether the run is now the approved baseline of its dataset and endpoint."
+          },
           "error": {
             "oneOf": [
               {
@@ -5297,6 +6985,9 @@
           "concurrency",
           "progress",
           "summary",
+          "verdict",
+          "acceptance",
+          "approvedBaseline",
           "error",
           "demo",
           "createdBy",
@@ -5340,6 +7031,10 @@
               "answerable",
               "abstain"
             ]
+          },
+          "critical": {
+            "type": "boolean",
+            "description": "Whether the question was marked as critical at the start of the run."
           },
           "expectedSources": {
             "type": "array",
@@ -5471,6 +7166,7 @@
           "ref",
           "questionText",
           "kind",
+          "critical",
           "expectedSources",
           "status",
           "retrieved",
@@ -5595,6 +7291,20 @@
             "additionalProperties": {
               "type": "integer"
             }
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "The verdict of the candidate. It was judged against the approved baseline (verdict.baseline), which may be another run than the baseline of this comparison."
+          },
+          "acceptance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Acceptance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5605,7 +7315,9 @@
           "kValues",
           "aggregate",
           "questions",
-          "counts"
+          "counts",
+          "verdict",
+          "acceptance"
         ]
       },
       "DemoInput": {
@@ -5754,7 +7466,7 @@
           },
           "data": {
             "type": "object",
-            "description": "Datasets, endpoints, judges and runs, without credentials or demo data."
+            "description": "Datasets, endpoints, judges, runs, acceptance criteria and approved baselines, without credentials or demo data."
           },
           "counts": {
             "type": "object",
@@ -5959,6 +7671,34 @@
           "nextCursor"
         ]
       },
+      "BaselinePage": {
+        "type": "object",
+        "description": "A page of baselines.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Baseline"
+            },
+            "description": "The page."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Pass as cursor for the next page; null on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
       "PersonPage": {
         "type": "object",
         "description": "A page of people.",
@@ -6096,7 +7836,7 @@
         }
       },
       "Forbidden": {
-        "description": "The level of the person does not allow it (not_allowed, not_own_work), the X-Requested-With header is missing on a change that has no bearer token (forbidden), or the host name is not allowed.",
+        "description": "The level of the person does not allow it (not_allowed, not_own_work), only a person can do it (people_only), the X-Requested-With header is missing on a change that has no bearer token (forbidden), or the host name is not allowed.",
         "content": {
           "application/json": {
             "schema": {
@@ -6291,6 +8031,31 @@
           "type": "string"
         }
       },
+      "DatasetFilter": {
+        "name": "datasetId",
+        "in": "query",
+        "description": "Only of this dataset.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "EndpointFilter": {
+        "name": "endpointId",
+        "in": "query",
+        "description": "Only of this endpoint.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "History": {
+        "name": "history",
+        "in": "query",
+        "description": "true: also the approvals that have ended.",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      },
       "Lang": {
         "name": "lang",
         "in": "query",
@@ -6334,6 +8099,15 @@
         "schema": {
           "type": "string",
           "const": "rag-quality-studio"
+        }
+      },
+      "EndpointId": {
+        "name": "endpointId",
+        "in": "path",
+        "required": true,
+        "description": "The endpoint id.",
+        "schema": {
+          "type": "string"
         }
       },
       "Baseline": {

@@ -6,6 +6,24 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Acceptance criteria** for a dataset and an endpoint: the lowest recall@k, hit rate@k, MRR and citation figures, the largest share of
+  failed requests, the largest fall from an approved baseline, the most questions that may get worse, and no failed or worse
+  critical questions. All are optional. A run is judged when it finishes: *passed*, *failed* or *not judged*, with the reasons. The
+  verdict is stored with a copy of the criteria, so later changes do not change it. It is shown on the pages and in the reports. See
+  [docs/metrics.md](docs/metrics.md#acceptance-criteria-and-the-verdict).
+- **Approved baselines:** a person approves a completed run as the baseline of its dataset and endpoint, with a comment. Earlier
+  approvals stay as history, and a run that is an approved baseline cannot be deleted by accident.
+- **Critical questions**, also in the JSON and CSV files of a dataset.
+- A person can **accept a failed run** in spite of its verdict, with a comment. The verdict stays as it is.
+- In the API: `/baselines`, `/datasets/{id}/criteria/{endpointId}`, `/runs/{id}/verdict` and `/runs/{id}/acceptance`, and new fields
+  in runs, results and comparisons.
+
+### Fixed
+
+- *Export everything* leaves out the runs that people have made of the demo dataset. An export with such a run could not be imported.
+
 ### Security
 
 - The library that matches file names is updated to a version without a known fault, with which a hostile pattern could

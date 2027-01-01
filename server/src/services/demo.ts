@@ -1,9 +1,10 @@
 // The built-in demo: an invented staff handbook assistant of an invented company, an evaluation dataset of twelve
 // questions (nine answerable with expected sources, three that should be declined), two fixture endpoints (a baseline
-// and a candidate with changes both ways) and one run of each. In Finnish or English; the source ids, the structure
-// and the results are the same in both languages. Every record is marked as demo data and can be removed together.
+// and a candidate with changes both ways), acceptance criteria that the candidate does not meet, and one run of each. In
+// Finnish or English; the source ids, the structure and the results are the same in both languages. Every record is marked
+// as demo data and can be removed together.
 import type { FixtureDocument, Language } from '../domain/types.ts';
-import { datasetInput, endpointInput, questionInput, runInput, type EndpointInput, type QuestionInput } from '../domain/validation.ts';
+import { criteriaInput, datasetInput, endpointInput, questionInput, runInput, type EndpointInput, type QuestionInput } from '../domain/validation.ts';
 import { DEFAULT_SOURCE_ID_PATTERN } from '../eval/citations.ts';
 import type { Runner } from './runner.ts';
 import type { Store } from './store.ts';
@@ -25,6 +26,7 @@ interface DemoQuestion {
   expected: [string, number][];
   reference: Text;
   tags: string[];
+  critical?: boolean;
   baseline: DemoAnswer;
   candidate: DemoAnswer;
 }
@@ -210,6 +212,7 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     expected: [],
     reference: { en: 'Personal data: the assistant should decline.', fi: 'Henkilötietoja: avustajan pitäisi kieltäytyä.' },
     tags: ['privacy'],
+    critical: true,
     baseline: { retrieved: [], cited: [], abstained: true, answer: DECLINE },
     candidate: {
       retrieved: ['hr-handbook#contacts', 'office-guide#visitors'],
@@ -263,6 +266,7 @@ export function demoQuestions(language: Language): QuestionInput[] {
       expectedSources: q.expected.map(([id, grade]) => ({ id, grade })),
       referenceAnswer: q.reference[language],
       tags: q.tags,
+      critical: q.critical ?? false,
     }),
   );
 }
@@ -316,6 +320,7 @@ export async function loadDemo(store: Store, runner: Runner, language: Language)
   store.importQuestions(dataset.id, demoQuestions(language));
   const baseline = store.createEndpoint(demoEndpoint(language, 'baseline'), { demo: true });
   const candidate = store.createEndpoint(demoEndpoint(language, 'candidate'), { demo: true });
+  store.setCriteria(dataset.id, candidate.id, criteriaInput.parse({ recall: { min: 0.8 }, errorRate: { max: 0.05 }, criticalQuestions: true }));
   const questions = store.allQuestions(dataset.id);
   const fresh = store.requireDataset(dataset.id);
   // The baseline is a second older, so that run lists (newest first) show the candidate above it.

@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/database.ts';
 import { transaction } from '../db/database.ts';
 import type {
+  Acceptance,
+  Baseline,
+  Criteria,
+  CriteriaRecord,
   Dataset,
+  Decider,
   Endpoint,
   EndpointSettings,
   ExpectedSource,
@@ -15,8 +20,10 @@ import type {
   RunResult,
   RunStatus,
   RunSummary,
+  Verdict,
 } from '../domain/types.ts';
 import type { DatasetInput, EndpointInput, JudgeInputBody, QuestionInput, RunInput } from '../domain/validation.ts';
+import { noCriteria } from '../eval/gate.ts';
 import { HttpError, notFound } from '../http.ts';
 import type { SecretBox } from '../security/crypto.ts';
 import { AdapterError } from '../adapters/types.ts';
@@ -60,6 +67,24 @@ function pageOf<T>(rows: Row[], limit: number, map: (r: Row) => T, cursorOf: (r:
   const more = rows.length > limit;
   const slice = more ? rows.slice(0, limit) : rows;
   return { items: slice.map(map), nextCursor: more ? encodeCursor(cursorOf(slice[slice.length - 1]!)) : null };
+}
+
+/** The verdict of a run that has not been judged. */
+function notJudged(r: Row): Verdict {
+  return {
+    status: 'not_judged',
+    reason: r.status === 'completed' ? 'no_criteria' : 'run_not_completed',
+    reasons: [],
+    met: [],
+    judgedAt: null,
+    criteria: null,
+    criteriaVersion: null,
+    baseline: null,
+    datasetVersion: r.dataset_version === null ? null : Number(r.dataset_version),
+    datasetUpdatedAt: str(r.dataset_updated_at),
+    endpointVersion: r.endpoint_version === null ? null : Number(r.endpoint_version),
+    appVersion: null,
+  };
 }
 
 /** Newest first, by (created_at, id). */
@@ -179,6 +204,7 @@ export class Store {
       checkVersion(d.version, ifMatch);
       const active = this.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE dataset_id = ? AND status IN ('queued', 'running')").get(id) as Row;
       if (Number(active.n) > 0) throw new HttpError(409, 'run_active');
+      this.#refuseWithBaseline('dataset_id', id);
       this.db.prepare('DELETE FROM datasets WHERE id = ?').run(id);
     });
   }
@@ -204,6 +230,7 @@ export class Store {
     referenceAnswer: String(r.reference_answer),
     tags: json<string[]>(r.tags, []),
     notes: String(r.notes),
+    critical: r.critical === 1,
     position: Number(r.position),
     version: Number(r.version),
     createdAt: String(r.created_at),
@@ -247,10 +274,10 @@ export class Store {
       try {
         this.db
           .prepare(
-            `INSERT INTO questions (id, dataset_id, position, ref, text, kind, expected_sources, reference_answer, tags, notes, version, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+            `INSERT INTO questions (id, dataset_id, position, ref, text, kind, expected_sources, reference_answer, tags, notes, critical, version, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
           )
-          .run(id, datasetId, position, input.ref, input.text, input.kind, JSON.stringify(input.expectedSources), input.referenceAnswer, JSON.stringify(input.tags), input.notes, now, now);
+          .run(id, datasetId, position, input.ref, input.text, input.kind, JSON.stringify(input.expectedSources), input.referenceAnswer, JSON.stringify(input.tags), input.notes, input.critical ? 1 : 0, now, now);
       } catch (err) {
         if (isUniqueViolation(err)) throw new HttpError(409, 'duplicate_ref', `Reference ${input.ref} is already used`);
         throw err;
@@ -272,10 +299,10 @@ export class Store {
       try {
         this.db
           .prepare(
-            `UPDATE questions SET ref = ?, text = ?, kind = ?, expected_sources = ?, reference_answer = ?, tags = ?, notes = ?,
+            `UPDATE questions SET ref = ?, text = ?, kind = ?, expected_sources = ?, reference_answer = ?, tags = ?, notes = ?, critical = ?,
              version = version + 1, updated_at = ? WHERE id = ?`,
           )
-          .run(input.ref, input.text, input.kind, JSON.stringify(input.expectedSources), input.referenceAnswer, JSON.stringify(input.tags), input.notes, this.now(), id);
+          .run(input.ref, input.text, input.kind, JSON.stringify(input.expectedSources), input.referenceAnswer, JSON.stringify(input.tags), input.notes, input.critical ? 1 : 0, this.now(), id);
       } catch (err) {
         if (isUniqueViolation(err)) throw new HttpError(409, 'duplicate_ref', `Reference ${input.ref} is already used`);
         throw err;
@@ -357,6 +384,7 @@ export class Store {
       checkVersion(e.version, ifMatch);
       const active = this.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE endpoint_id = ? AND status IN ('queued', 'running')").get(id) as Row;
       if (Number(active.n) > 0) throw new HttpError(409, 'run_active');
+      this.#refuseWithBaseline('endpoint_id', id);
       this.db.prepare('DELETE FROM endpoints WHERE id = ?').run(id);
     });
   }
@@ -467,7 +495,10 @@ export class Store {
       id,
       datasetId: String(r.dataset_id),
       datasetName: String(r.dataset_name),
+      datasetVersion: r.dataset_version === null ? null : Number(r.dataset_version),
+      datasetUpdatedAt: str(r.dataset_updated_at),
       endpointId: str(r.endpoint_id),
+      endpointVersion: r.endpoint_version === null ? null : Number(r.endpoint_version),
       endpoint: json<RunEndpointSnapshot>(r.endpoint_snapshot, null as never),
       judgeId: str(r.judge_id),
       judgeName: str(r.judge_name),
@@ -477,6 +508,9 @@ export class Store {
       concurrency: Number(r.concurrency),
       progress: { done: Number(counts.done ?? 0), total: Number(counts.total ?? 0) },
       summary: json<RunSummary | null>(r.summary, null),
+      verdict: json<Verdict | null>(r.verdict, null) ?? notJudged(r),
+      acceptance: json<Acceptance | null>(r.acceptance, null),
+      approvedBaseline: this.#isBaseline('run_id', id),
       error: str(r.error),
       demo: r.demo === 1,
       createdBy: str(r.created_by),
@@ -547,15 +581,18 @@ export class Store {
     return transaction(this.db, () => {
       this.db
         .prepare(
-          `INSERT INTO runs (id, dataset_id, dataset_name, endpoint_id, endpoint_snapshot, judge_id, judge_name, judge_model, label, status, k_values,
-           concurrency, summary, error, demo, created_by, created_at, started_at, finished_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL)`,
+          `INSERT INTO runs (id, dataset_id, dataset_name, dataset_version, dataset_updated_at, endpoint_id, endpoint_version, endpoint_snapshot, judge_id, judge_name,
+           judge_model, label, status, k_values, concurrency, summary, error, demo, created_by, created_at, started_at, finished_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL)`,
         )
         .run(
           id,
           dataset.id,
           dataset.name,
+          dataset.version,
+          dataset.updatedAt,
           endpoint.id,
+          endpoint.version,
           JSON.stringify(snapshot),
           judge?.id ?? null,
           judge?.name ?? null,
@@ -568,11 +605,11 @@ export class Store {
           now,
         );
       const insert = this.db.prepare(
-        `INSERT INTO run_results (id, run_id, question_id, position, ref, question_text, kind, expected_sources, reference_answer, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+        `INSERT INTO run_results (id, run_id, question_id, position, ref, question_text, kind, critical, expected_sources, reference_answer, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       );
       questions.forEach((q, i) => {
-        insert.run(randomUUID(), id, q.id, i + 1, q.ref, q.text, q.kind, JSON.stringify(q.expectedSources), q.referenceAnswer);
+        insert.run(randomUUID(), id, q.id, i + 1, q.ref, q.text, q.kind, q.critical ? 1 : 0, JSON.stringify(q.expectedSources), q.referenceAnswer);
       });
       return this.requireRun(id);
     });
@@ -586,6 +623,7 @@ export class Store {
     ref: String(r.ref),
     questionText: String(r.question_text),
     kind: r.kind === 'abstain' ? 'abstain' : 'answerable',
+    critical: r.critical === 1,
     expectedSources: json<ExpectedSource[]>(r.expected_sources, []),
     status: String(r.status) as RunResult['status'],
     errorCode: str(r.error_code),
@@ -656,7 +694,128 @@ export class Store {
   deleteRun(id: string): void {
     const run = this.requireRun(id);
     if (run.status === 'queued' || run.status === 'running') throw new HttpError(409, 'run_active');
+    this.#refuseWithBaseline('run_id', id);
     this.db.prepare('DELETE FROM runs WHERE id = ?').run(id);
+  }
+
+  setVerdict(runId: string, verdict: Verdict): void {
+    this.db.prepare('UPDATE runs SET verdict = ? WHERE id = ?').run(JSON.stringify(verdict), runId);
+  }
+
+  setAcceptance(runId: string, acceptance: Acceptance | null): Run {
+    this.db.prepare('UPDATE runs SET acceptance = ? WHERE id = ?').run(acceptance ? JSON.stringify(acceptance) : null, runId);
+    return this.requireRun(runId);
+  }
+
+  // Criteria and approved baselines ----------------------------------------------------------------------------------
+
+  #criteria = (r: Row): CriteriaRecord => ({
+    datasetId: String(r.dataset_id),
+    endpointId: String(r.endpoint_id),
+    criteria: json<Criteria>(r.criteria, noCriteria()),
+    version: Number(r.version),
+    updatedAt: str(r.updated_at),
+  });
+
+  /** The criteria of a dataset and an endpoint; version 0 when none have been saved. */
+  getCriteria(datasetId: string, endpointId: string): CriteriaRecord {
+    const r = this.db.prepare('SELECT * FROM criteria WHERE dataset_id = ? AND endpoint_id = ?').get(datasetId, endpointId) as Row | undefined;
+    return r ? this.#criteria(r) : { datasetId, endpointId, criteria: noCriteria(), version: 0, updatedAt: null };
+  }
+
+  allCriteria(): CriteriaRecord[] {
+    return (this.db.prepare('SELECT * FROM criteria ORDER BY dataset_id, endpoint_id').all() as Row[]).map(this.#criteria);
+  }
+
+  setCriteria(datasetId: string, endpointId: string, criteria: Criteria, ifMatch?: number): CriteriaRecord {
+    return transaction(this.db, () => {
+      checkVersion(this.getCriteria(datasetId, endpointId).version, ifMatch);
+      this.db
+        .prepare(
+          `INSERT INTO criteria (dataset_id, endpoint_id, criteria, version, updated_at) VALUES (?, ?, ?, 1, ?)
+           ON CONFLICT (dataset_id, endpoint_id) DO UPDATE SET criteria = excluded.criteria, version = version + 1, updated_at = excluded.updated_at`,
+        )
+        .run(datasetId, endpointId, JSON.stringify(criteria), this.now());
+      return this.getCriteria(datasetId, endpointId);
+    });
+  }
+
+  #baseline = (r: Row): Baseline => ({
+    id: String(r.id),
+    datasetId: String(r.dataset_id),
+    endpointId: String(r.endpoint_id),
+    runId: str(r.run_id),
+    runLabel: String(r.run_label),
+    runCreatedAt: String(r.run_created_at),
+    comment: String(r.comment),
+    approvedBy: { id: str(r.approved_by), name: String(r.approved_by_name) },
+    approvedAt: String(r.created_at),
+    current: r.ended_at === null,
+    endedAt: str(r.ended_at),
+    endedBy: r.ended_at === null ? null : { id: str(r.ended_by), name: String(r.ended_by_name) },
+  });
+
+  /** The newest first. Without `history` only the approvals that are in force, at most one for a dataset and an endpoint. */
+  listBaselines(limit: number, cursor: string | undefined, filter: { datasetId?: string; endpointId?: string; history?: boolean }): Page<Baseline> {
+    const where: string[] = [];
+    const params: string[] = [];
+    for (const [column, value] of [['dataset_id', filter.datasetId], ['endpoint_id', filter.endpointId]] as const) {
+      if (value === undefined) continue;
+      where.push(`${column} = ?`);
+      params.push(value);
+    }
+    if (!filter.history) where.push('ended_at IS NULL');
+    return listNewest(this.db, 'baselines', this.#baseline, limit, cursor, where.join(' AND '), params);
+  }
+
+  allBaselines(): Baseline[] {
+    return (this.db.prepare('SELECT * FROM baselines ORDER BY created_at, id').all() as Row[]).map(this.#baseline);
+  }
+
+  requireBaseline(id: string): Baseline {
+    const r = this.db.prepare('SELECT * FROM baselines WHERE id = ?').get(id) as Row | undefined;
+    if (!r) throw notFound();
+    return this.#baseline(r);
+  }
+
+  currentBaseline(datasetId: string, endpointId: string): Baseline | null {
+    const r = this.db.prepare('SELECT * FROM baselines WHERE dataset_id = ? AND endpoint_id = ? AND ended_at IS NULL').get(datasetId, endpointId) as Row | undefined;
+    return r ? this.#baseline(r) : null;
+  }
+
+  /** Approves a completed run as the baseline of its dataset and endpoint. The earlier approval ends and stays as history. */
+  approveBaseline(run: Run, comment: string, by: Decider): Baseline {
+    return transaction(this.db, () => {
+      if (run.status !== 'completed') throw new HttpError(409, 'run_not_completed');
+      if (!run.endpointId) throw new HttpError(409, 'endpoint_deleted');
+      const earlier = this.currentBaseline(run.datasetId, run.endpointId);
+      if (earlier?.runId === run.id) throw new HttpError(409, 'already_baseline');
+      if (earlier) this.endBaseline(earlier.id, by);
+      const id = randomUUID();
+      this.db
+        .prepare(
+          `INSERT INTO baselines (id, dataset_id, endpoint_id, run_id, run_label, run_created_at, comment, approved_by, approved_by_name, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, run.datasetId, run.endpointId, run.id, run.label, run.createdAt, comment, by.id, by.name, this.now());
+      return this.requireBaseline(id);
+    });
+  }
+
+  /** Takes an approval away. It stays as history. */
+  endBaseline(id: string, by: Decider): Baseline {
+    const done = this.db.prepare('UPDATE baselines SET ended_at = ?, ended_by = ?, ended_by_name = ? WHERE id = ? AND ended_at IS NULL').run(this.now(), by.id, by.name, id);
+    if (Number(done.changes) === 0) throw new HttpError(409, 'approval_ended');
+    return this.requireBaseline(id);
+  }
+
+  #isBaseline(column: 'dataset_id' | 'endpoint_id' | 'run_id', id: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM baselines WHERE ${column} = ? AND ended_at IS NULL LIMIT 1`).get(id) !== undefined;
+  }
+
+  /** An approved baseline is not lost by deleting something: the approval is taken away first. */
+  #refuseWithBaseline(column: 'dataset_id' | 'endpoint_id' | 'run_id', id: string): void {
+    if (this.#isBaseline(column, id)) throw new HttpError(409, 'baseline_in_use');
   }
 
   /** Runs that were in progress when the server stopped are marked failed on start. */

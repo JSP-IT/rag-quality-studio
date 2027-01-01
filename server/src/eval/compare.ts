@@ -114,7 +114,7 @@ export function compareRuns(
     const c = byId.get(b.questionId);
     const bSide = side(b, kValues);
     if (!c) {
-      questions.push({ questionId: b.questionId, ref: b.ref, text: b.questionText, kind: b.kind, baseline: bSide, candidate: null, reasons: [], status: 'only_baseline' });
+      questions.push({ questionId: b.questionId, ref: b.ref, text: b.questionText, kind: b.kind, critical: b.critical, baseline: bSide, candidate: null, reasons: [], status: 'only_baseline' });
       continue;
     }
     const cSide = side(c, kValues);
@@ -123,11 +123,11 @@ export function compareRuns(
     if (worse.length && better.length) status = 'mixed';
     else if (worse.length) status = 'regressed';
     else if (better.length) status = 'improved';
-    questions.push({ questionId: b.questionId, ref: c.ref, text: c.questionText, kind: c.kind, baseline: bSide, candidate: cSide, reasons: [...worse, ...better], status });
+    questions.push({ questionId: b.questionId, ref: c.ref, text: c.questionText, kind: c.kind, critical: c.critical, baseline: bSide, candidate: cSide, reasons: [...worse, ...better], status });
   }
   for (const c of [...candidate.results].sort((x, y) => x.position - y.position)) {
     if (seen.has(c.questionId)) continue;
-    questions.push({ questionId: c.questionId, ref: c.ref, text: c.questionText, kind: c.kind, baseline: null, candidate: side(c, kValues), reasons: [], status: 'only_candidate' });
+    questions.push({ questionId: c.questionId, ref: c.ref, text: c.questionText, kind: c.kind, critical: c.critical, baseline: null, candidate: side(c, kValues), reasons: [], status: 'only_candidate' });
   }
   const counts = { regressed: 0, improved: 0, mixed: 0, unchanged: 0, only_baseline: 0, only_candidate: 0 } as Record<QuestionChangeStatus, number>;
   for (const q of questions) counts[q.status]++;
@@ -141,5 +141,7 @@ export function compareRuns(
     aggregate: aggregateDeltas(bs, cs, kValues),
     questions,
     counts,
+    verdict: candidate.run.verdict,
+    acceptance: candidate.run.acceptance,
   };
 }

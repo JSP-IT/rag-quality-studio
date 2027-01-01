@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { ExpectedSource, Question, QuestionBody, QuestionKind } from '../api';
 import { useI18n } from '../i18n';
-import { ErrorNotice, Field } from './ui';
+import { Checkbox, ErrorNotice, Field } from './ui';
 
 interface Props {
   question: Question | null;
@@ -19,6 +19,7 @@ export function QuestionForm({ question, onSave, onCancel }: Props) {
   const [referenceAnswer, setReferenceAnswer] = useState(question?.referenceAnswer ?? '');
   const [tags, setTags] = useState((question?.tags ?? []).join(', '));
   const [notes, setNotes] = useState(question?.notes ?? '');
+  const [critical, setCritical] = useState(question?.critical ?? false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -40,6 +41,7 @@ export function QuestionForm({ question, onSave, onCancel }: Props) {
           .map((x) => x.trim())
           .filter(Boolean),
         notes,
+        critical,
       });
     } catch (err) {
       setError(err);
@@ -112,6 +114,7 @@ export function QuestionForm({ question, onSave, onCancel }: Props) {
         </Field>
         <Field label={t('questions.notes')}>{(id) => <input id={id} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
       </div>
+      <Checkbox label={t('questions.critical')} hint={t('questions.criticalHint')} checked={critical} onChange={setCritical} />
       <div className="actions">
         <button type="submit" disabled={busy}>
           {t('common.save')}

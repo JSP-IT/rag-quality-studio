@@ -41,6 +41,7 @@ export const questionInput = z
     referenceAnswer: text(10_000).default(''),
     tags: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
     notes: text(2000).default(''),
+    critical: z.boolean().default(false),
   })
   .superRefine((q, ctx) => {
     if (q.kind === 'answerable' && q.expectedSources.length === 0) {
@@ -189,6 +190,25 @@ export const runInput = z.object({
   judgeId: z.string().regex(RESOURCE_ID).nullable().default(null),
 });
 export type RunInput = z.infer<typeof runInput>;
+
+const share = z.number().min(0).max(1).nullable().default(null);
+const points = z.number().min(0).max(100).nullable().default(null);
+const metricLimit = z.object({ min: share, maxDecreasePoints: points }).default({ min: null, maxDecreasePoints: null });
+export const criteriaInput = z.object({
+  k: z.number().int().min(1).max(100).nullable().default(null),
+  recall: metricLimit,
+  hitRate: metricLimit,
+  mrr: metricLimit,
+  citationPrecision: metricLimit,
+  retrievedSupportRate: metricLimit,
+  errorRate: z.object({ max: share, maxIncreasePoints: points }).default({ max: null, maxIncreasePoints: null }),
+  maxRegressed: z.number().int().min(0).max(5000).nullable().default(null),
+  criticalQuestions: z.boolean().default(false),
+});
+
+const comment = z.string().trim().min(1).max(2000);
+export const baselineInput = z.object({ runId: z.string().regex(RESOURCE_ID), comment });
+export const acceptanceInput = z.object({ comment });
 
 // Lower case always, so that an address is one person whichever way it is typed.
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));

@@ -13,7 +13,9 @@ import { summarise } from '../eval/aggregate.ts';
 import { checkCitations, DEFAULT_SOURCE_ID_PATTERN, sourceIdRegExp } from '../eval/citations.ts';
 import { retrievalScores } from '../eval/retrieval.ts';
 import { redact, truncate } from '../security/redact.ts';
+import { transaction } from '../db/database.ts';
 import type { Store } from './store.ts';
+import { judge as judgeRun } from './verdicts.ts';
 
 export interface RunnerDeps {
   store: Store;
@@ -176,7 +178,10 @@ export class Runner {
     await Promise.all(Array.from({ length: Math.min(run.concurrency, Math.max(1, pending.length)) }, worker));
 
     const summary = summarise(store.runResults(runId), run.kValues, judgeInfo);
-    store.finishRun(runId, signal.aborted ? 'cancelled' : 'completed', summary, null);
+    transaction(store.db, () => {
+      store.finishRun(runId, signal.aborted ? 'cancelled' : 'completed', summary, null);
+      judgeRun(store, runId);
+    });
     this.#deps.log?.info({ runId, status: signal.aborted ? 'cancelled' : 'completed', errors: summary.errors }, 'run finished');
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/en';
 import { fi } from '../src/i18n/fi';
 import { REPORT_TEXTS } from '../server/src/reports/labels.ts';
+import { VERDICT_TEXTS } from '../server/src/reports/verdict.ts';
 
 // The type checker already refuses a Finnish text without an English key and the other way round. These tests check
 // the same at run time, and what types cannot: the placeholders of each text and that no text is empty.
@@ -26,10 +27,10 @@ describe('translations', () => {
     expect(empty).toEqual([]);
   });
 
-  it('have the same report texts in both languages', () => {
-    expect(Object.keys(REPORT_TEXTS.fi).sort()).toEqual(Object.keys(REPORT_TEXTS.en).sort());
-    const english: Record<string, string> = REPORT_TEXTS.en;
-    const differing = Object.entries(REPORT_TEXTS.fi)
+  it.each([REPORT_TEXTS, VERDICT_TEXTS])('have the same report texts in both languages', (texts) => {
+    expect(Object.keys(texts.fi).sort()).toEqual(Object.keys(texts.en).sort());
+    const english: Record<string, string> = texts.en;
+    const differing = Object.entries(texts.fi)
       .filter(([key, text]) => JSON.stringify(placeholders(text)) !== JSON.stringify(placeholders(english[key] ?? '')))
       .map(([key]) => key);
     expect(differing).toEqual([]);

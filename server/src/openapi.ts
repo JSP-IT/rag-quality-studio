@@ -51,10 +51,64 @@ const EXAMPLE_QUESTION = {
   referenceAnswer: 'At least 14 days before departure, by your manager.',
   tags: ['travel'],
   notes: '',
+  critical: false,
   position: 1,
   version: 1,
   createdAt: '2026-12-18T09:05:00.000Z',
   updatedAt: '2026-12-18T09:05:00.000Z',
+};
+
+const EXAMPLE_BASELINE = {
+  id: '0c7a5b1e-6d2f-4a3b-9c8d-7e6f5a4b3c2d',
+  datasetId: EXAMPLE_DATASET.id,
+  endpointId: '5d0c9a1e-2b3f-4c6d-8e7f-9a0b1c2d3e4f',
+  runId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+  runLabel: 'Release 1.4',
+  runCreatedAt: '2026-12-18T09:40:00.000Z',
+  comment: 'Checked with the support team. The reference until the next release.',
+  approvedBy: { id: '7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2910', name: 'Aino Example' },
+  approvedAt: '2026-12-18T10:00:00.000Z',
+  current: true,
+  endedAt: null,
+  endedBy: null,
+};
+
+const EXAMPLE_CRITERIA = {
+  k: 5,
+  recall: { min: 0.8, maxDecreasePoints: 5 },
+  hitRate: { min: null, maxDecreasePoints: null },
+  mrr: { min: null, maxDecreasePoints: null },
+  citationPrecision: { min: null, maxDecreasePoints: null },
+  retrievedSupportRate: { min: null, maxDecreasePoints: null },
+  errorRate: { max: 0.05, maxIncreasePoints: null },
+  maxRegressed: null,
+  criticalQuestions: true,
+};
+
+const EXAMPLE_VERDICT = {
+  runId: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
+  runStatus: 'completed',
+  datasetId: EXAMPLE_DATASET.id,
+  endpointId: EXAMPLE_BASELINE.endpointId,
+  status: 'failed',
+  reason: null,
+  reasons: [
+    { criterion: 'max_decrease', metric: 'recall@5', result: 'not_met', limit: 5, value: 8, runValue: 0.82, baselineValue: 0.9, questionIds: [] },
+    { criterion: 'critical_questions', metric: null, result: 'not_met', limit: 0, value: 1, runValue: null, baselineValue: null, questionIds: [EXAMPLE_QUESTION.id] },
+  ],
+  met: [
+    { criterion: 'minimum', metric: 'recall@5', result: 'met', limit: 0.8, value: 0.82, runValue: 0.82, baselineValue: null, questionIds: [] },
+    { criterion: 'maximum', metric: 'errorRate', result: 'met', limit: 0.05, value: 0, runValue: 0, baselineValue: null, questionIds: [] },
+  ],
+  judgedAt: '2026-12-25T09:42:00.000Z',
+  criteria: EXAMPLE_CRITERIA,
+  criteriaVersion: 2,
+  baseline: { id: EXAMPLE_BASELINE.id, runId: EXAMPLE_BASELINE.runId, runLabel: EXAMPLE_BASELINE.runLabel, approvedAt: EXAMPLE_BASELINE.approvedAt },
+  datasetVersion: 3,
+  datasetUpdatedAt: '2026-12-18T09:30:00.000Z',
+  endpointVersion: 1,
+  appVersion: '0.3.0',
+  acceptance: null,
 };
 
 const EXAMPLE_ERROR = {
@@ -80,7 +134,123 @@ const tokenFields = {
 const tokenRequired = Object.keys(tokenFields);
 const createdBy = nullable(str('The id of the person or of the program token that made it; null when it was made without signing in or with the administrator token.'));
 
+const critical = bool('Marked by a person: criteria can demand that none of these questions fails or gets worse.');
+const versions = {
+  datasetVersion: nullable(int('Version of the dataset at the start of the run; null for runs of earlier versions of the studio.')),
+  datasetUpdatedAt: nullable(str('When the dataset or one of its questions had last changed at the start of the run.', { format: 'date-time' })),
+  endpointVersion: nullable(int('Version of the endpoint at the start of the run.')),
+};
+const verdictFields = {
+  status: str('passed: every criterion was met. failed: at least one was not. not_judged: see reason. Passing does not prove that the answers are right.', { enum: ['passed', 'failed', 'not_judged'] }),
+  reason: nullable(
+    str(
+      'Why the run was not judged: no_criteria, no_baseline (a criterion needs an approved baseline), is_baseline (the run is the approved baseline itself), not_measured (the run or the baseline has no value for a figure) or run_not_completed.',
+      { enum: ['no_criteria', 'no_baseline', 'is_baseline', 'not_measured', 'run_not_completed'] },
+    ),
+  ),
+  reasons: arr(ref('VerdictCheck'), 'The criteria that were not met or could not be checked.'),
+  met: arr(ref('VerdictCheck'), 'The criteria that were met.'),
+  judgedAt: nullable(str('When.', { format: 'date-time' })),
+  criteria: nullable(ref('Criteria')),
+  criteriaVersion: nullable(int('The version of the criteria that were used.')),
+  baseline: nullable(
+    obj(
+      { id: str('The approval.'), runId: str('The run.'), runLabel: str('Its label.'), approvedAt: str('When it was approved.', { format: 'date-time' }) },
+      ['id', 'runId', 'runLabel', 'approvedAt'],
+      'The approved baseline that the run was judged against; null when there was none.',
+    ),
+  ),
+  ...versions,
+  appVersion: nullable(str('The version of the studio that judged the run.')),
+};
+const verdictRequired = Object.keys(verdictFields);
+const decider = (description: string): Json => obj({ id: nullable(str('The id of the person.')), name: str('The name at that time; empty when nobody signs in.') }, ['id', 'name'], description);
+const acceptance = nullable(ref('Acceptance'));
+const metricLimit = (description: string): Json =>
+  obj(
+    { min: nullable(num('The smallest value that is enough.', { minimum: 0, maximum: 1 })), maxDecreasePoints: nullable(num('The largest decrease from the approved baseline in percentage points (1 = 0.01).', { minimum: 0, maximum: 100 })) },
+    [],
+    description,
+  );
+
 const schemas: Record<string, Json> = {
+  Criteria: obj(
+    {
+      k: nullable(int('The k of recall and hit rate; null: the largest k of the run.', { minimum: 1, maximum: 100 })),
+      recall: metricLimit('Mean recall@k.'),
+      hitRate: metricLimit('Hit rate@k.'),
+      mrr: metricLimit('MRR.'),
+      citationPrecision: metricLimit('Cited sources that are expected.'),
+      retrievedSupportRate: metricLimit('Cited sources that were retrieved.'),
+      errorRate: obj(
+        { max: nullable(num('The largest share that is allowed.', { minimum: 0, maximum: 1 })), maxIncreasePoints: nullable(num('The largest increase from the approved baseline in percentage points.', { minimum: 0, maximum: 100 })) },
+        [],
+        'Share of failed requests.',
+      ),
+      maxRegressed: nullable(int('How many questions may have regressed from the approved baseline.', { minimum: 0, maximum: 5000 })),
+      criticalQuestions: bool('No critical question may fail or be worse than in the approved baseline.'),
+    },
+    [],
+    'What a run has to reach. Every part is optional, and what is left out is null. The score of a language model is never a criterion.',
+  ),
+  CriteriaRecord: obj(
+    {
+      datasetId: str('The dataset.'),
+      endpointId: str('The endpoint.'),
+      criteria: ref('Criteria'),
+      version: int('Version, also sent as the ETag; 0 when no criteria have been saved.', { minimum: 0 }),
+      updatedAt: nullable(str('Last changed.', { format: 'date-time' })),
+    },
+    ['datasetId', 'endpointId', 'criteria', 'version', 'updatedAt'],
+    'The acceptance criteria of a dataset and an endpoint.',
+  ),
+  BaselineInput: obj({ runId: str('A completed run.'), comment: str('Why this run is good enough to compare with.', { minLength: 1, maxLength: 2000 }) }, ['runId', 'comment'], 'A run to approve as the baseline of its dataset and endpoint.'),
+  Baseline: obj(
+    {
+      id: str('Stable UUID of the approval.', { format: 'uuid' }),
+      datasetId: str('The dataset.'),
+      endpointId: str('The endpoint.'),
+      runId: nullable(str('The approved run; null when it was deleted after the approval had ended.')),
+      runLabel: str('Label of the run.'),
+      runCreatedAt: str('When the run was started.', { format: 'date-time' }),
+      comment: str('Comment of the person who approved it.'),
+      approvedBy: decider('Who approved it.'),
+      approvedAt: str('When.', { format: 'date-time' }),
+      current: bool('Whether the approval is in force. A dataset and an endpoint have at most one such approval.'),
+      endedAt: nullable(str('When another run was approved instead, or the approval was taken away.', { format: 'date-time' })),
+      endedBy: nullable(decider('Who ended it.')),
+    },
+    ['id', 'datasetId', 'endpointId', 'runId', 'runLabel', 'runCreatedAt', 'comment', 'approvedBy', 'approvedAt', 'current', 'endedAt', 'endedBy'],
+    'The approval of a run as the baseline of its dataset and endpoint.',
+  ),
+  VerdictCheck: obj(
+    {
+      criterion: str('minimum and maximum: of a figure. max_decrease and max_increase: from the approved baseline, in percentage points. max_regressed and critical_questions: a number of questions.', {
+        enum: ['minimum', 'maximum', 'max_decrease', 'max_increase', 'max_regressed', 'critical_questions'],
+      }),
+      metric: nullable(str('The figure, such as mrr, recall@5, hit@5, citations.citationPrecision, citations.retrievedSupportRate or errorRate; null for the criteria of questions.')),
+      result: str('Result.', { enum: ['met', 'not_met', 'not_checked'] }),
+      limit: num('The limit of the criterion.'),
+      value: nullable(num('What was compared with the limit, in the same unit; null when it was not known.')),
+      runValue: nullable(num('The figure of the run.')),
+      baselineValue: nullable(num('The figure of the approved baseline.')),
+      questionIds: arr({ type: 'string' }, 'The questions that count, at most the first 100; value tells how many there are.'),
+    },
+    ['criterion', 'metric', 'result', 'limit', 'value', 'runValue', 'baselineValue', 'questionIds'],
+    'One criterion and what the run had.',
+  ),
+  Verdict: obj(verdictFields, verdictRequired, 'Whether a run met the criteria, as the criteria and the approved baseline were when it was judged. It does not change afterwards.'),
+  AcceptanceInput: obj({ comment: str('Why the run is accepted although it did not meet the criteria.', { minLength: 1, maxLength: 2000 }) }, ['comment'], 'The acceptance of a run that failed.'),
+  Acceptance: obj(
+    { comment: str('Comment.'), acceptedBy: decider('Who accepted it.'), acceptedAt: str('When.', { format: 'date-time' }) },
+    ['comment', 'acceptedBy', 'acceptedAt'],
+    'A person accepted the run knowingly although it did not meet the criteria. The verdict stays failed.',
+  ),
+  RunVerdict: obj(
+    { runId: str('The run.'), runStatus: str('Status of the run.', { enum: ['queued', 'running', 'completed', 'failed', 'cancelled'] }), datasetId: str('The dataset.'), endpointId: nullable({ type: 'string' }), ...verdictFields, acceptance },
+    ['runId', 'runStatus', 'datasetId', 'endpointId', ...verdictRequired, 'acceptance'],
+    'The verdict of a run.',
+  ),
   Error: obj(
     {
       error: str('Stable error code, never translated.', { examples: ['validation'] }),
@@ -263,6 +433,7 @@ const schemas: Record<string, Json> = {
       referenceAnswer: str('Optional reference answer for the model-based evaluation.', { maxLength: 10000 }),
       tags: arr(str('A tag.', { maxLength: 50 }), 'Tags.', { maxItems: 20 }),
       notes: str('Notes.', { maxLength: 2000 }),
+      critical,
     },
     ['text'],
     'A question to create or replace.',
@@ -278,12 +449,13 @@ const schemas: Record<string, Json> = {
       referenceAnswer: str('Reference answer.'),
       tags: arr({ type: 'string' }, 'Tags.'),
       notes: str('Notes.'),
+      critical,
       position: int('Order in the dataset.'),
       version: int('Version, also sent as the ETag.', { minimum: 1 }),
       createdAt: str('Created.', { format: 'date-time' }),
       updatedAt: str('Last changed.', { format: 'date-time' }),
     },
-    ['id', 'datasetId', 'ref', 'text', 'kind', 'expectedSources', 'referenceAnswer', 'tags', 'notes', 'position', 'version', 'createdAt', 'updatedAt'],
+    ['id', 'datasetId', 'ref', 'text', 'kind', 'expectedSources', 'referenceAnswer', 'tags', 'notes', 'critical', 'position', 'version', 'createdAt', 'updatedAt'],
     'A question of a dataset.',
   ),
   ResponseMapping: obj(
@@ -480,6 +652,7 @@ const schemas: Record<string, Json> = {
       id: str('Stable UUID.', { format: 'uuid' }),
       datasetId: str('The dataset.'),
       datasetName: str('Dataset name at the start.'),
+      ...versions,
       endpointId: nullable({ type: 'string' }),
       endpoint: { type: 'object', description: 'The endpoint settings at the start, without the credential.' },
       judgeId: nullable({ type: 'string' }),
@@ -490,6 +663,9 @@ const schemas: Record<string, Json> = {
       concurrency: int('Questions at the same time.'),
       progress: obj({ done: { type: 'integer' }, total: { type: 'integer' } }, ['done', 'total'], 'Progress.'),
       summary: nullable(ref('RunSummary')),
+      verdict: ref('Verdict'),
+      acceptance,
+      approvedBaseline: bool('Whether the run is now the approved baseline of its dataset and endpoint.'),
       error: nullable({ type: 'string' }),
       demo: bool('Demo data.'),
       createdBy,
@@ -497,7 +673,7 @@ const schemas: Record<string, Json> = {
       startedAt: nullable(str('Started.', { format: 'date-time' })),
       finishedAt: nullable(str('Finished.', { format: 'date-time' })),
     },
-    ['id', 'datasetId', 'datasetName', 'endpointId', 'endpoint', 'judgeId', 'judgeName', 'label', 'status', 'kValues', 'concurrency', 'progress', 'summary', 'error', 'demo', 'createdBy', 'createdAt', 'startedAt', 'finishedAt'],
+    ['id', 'datasetId', 'datasetName', 'endpointId', 'endpoint', 'judgeId', 'judgeName', 'label', 'status', 'kValues', 'concurrency', 'progress', 'summary', 'verdict', 'acceptance', 'approvedBaseline', 'error', 'demo', 'createdBy', 'createdAt', 'startedAt', 'finishedAt'],
     'An evaluation run.',
   ),
   RunResult: obj(
@@ -509,6 +685,7 @@ const schemas: Record<string, Json> = {
       ref: str('Question reference.'),
       questionText: str('The question at the start of the run.'),
       kind: str('Kind.', { enum: ['answerable', 'abstain'] }),
+      critical: bool('Whether the question was marked as critical at the start of the run.'),
       expectedSources: arr(ref('ExpectedSource'), 'Expected sources.'),
       status: str('Status.', { enum: ['pending', 'ok', 'error'] }),
       errorCode: nullable({ type: 'string' }),
@@ -523,7 +700,7 @@ const schemas: Record<string, Json> = {
       abstention: nullable({ type: 'object', description: 'Abstention check.' }),
       judge: nullable({ type: 'object', description: 'Subjective, model-based verdict.' }),
     },
-    ['id', 'runId', 'questionId', 'position', 'ref', 'questionText', 'kind', 'expectedSources', 'status', 'retrieved', 'citedIds', 'warnings'],
+    ['id', 'runId', 'questionId', 'position', 'ref', 'questionText', 'kind', 'critical', 'expectedSources', 'status', 'retrieved', 'citedIds', 'warnings'],
     'The result of one question.',
   ),
   Comparison: obj(
@@ -551,8 +728,10 @@ const schemas: Record<string, Json> = {
       ),
       questions: arr({ type: 'object' }, 'Per-question changes.'),
       counts: { type: 'object', description: 'Questions per status.', additionalProperties: { type: 'integer' } },
+      verdict: { ...ref('Verdict'), description: 'The verdict of the candidate. It was judged against the approved baseline (verdict.baseline), which may be another run than the baseline of this comparison.' },
+      acceptance,
     },
-    ['baseline', 'candidate', 'datasetId', 'datasetName', 'kValues', 'aggregate', 'questions', 'counts'],
+    ['baseline', 'candidate', 'datasetId', 'datasetName', 'kValues', 'aggregate', 'questions', 'counts', 'verdict', 'acceptance'],
     'Baseline versus candidate.',
   ),
   DemoInput: obj({ language: str('Language of the demo data.', { enum: ['en', 'fi'] }) }, [], 'Demo options.'),
@@ -582,7 +761,7 @@ const schemas: Record<string, Json> = {
       appVersion: str('App version.'),
       exportedAt: str('Time of export.', { format: 'date-time' }),
       users: arr({ type: 'object' }, 'Always empty: people, their passwords and the audit log are not exported.'),
-      data: { type: 'object', description: 'Datasets, endpoints, judges and runs, without credentials or demo data.' },
+      data: { type: 'object', description: 'Datasets, endpoints, judges, runs, acceptance criteria and approved baselines, without credentials or demo data.' },
       counts: { type: 'object', description: 'Record counts.', additionalProperties: { type: 'integer' } },
     },
     ['format', 'formatVersion', 'app', 'appVersion', 'exportedAt', 'users', 'data', 'counts'],
@@ -592,7 +771,7 @@ const schemas: Record<string, Json> = {
 };
 
 const PLURALS: Record<string, string> = { RunResult: 'results', Person: 'people', AuditEntry: 'entries of the audit log' };
-for (const name of ['Dataset', 'Question', 'Endpoint', 'Judge', 'Run', 'RunResult', 'Person', 'ProgramToken', 'AuditEntry']) {
+for (const name of ['Dataset', 'Question', 'Endpoint', 'Judge', 'Run', 'RunResult', 'Baseline', 'Person', 'ProgramToken', 'AuditEntry']) {
   schemas[`${name}Page`] = obj(
     { items: arr(ref(name), 'The page.'), nextCursor: nullable(str('Pass as cursor for the next page; null on the last page.')) },
     ['items', 'nextCursor'],
@@ -608,7 +787,7 @@ const errorResponse = (description: string): Json => ({
 const responses: Record<string, Json> = {
   BadRequest: errorResponse('Invalid input (validation, invalid_json, unsupported_format, invalid_csv).'),
   Unauthorized: errorResponse('Sign in first (unauthorized), or the password or token is wrong.'),
-  Forbidden: errorResponse('The level of the person does not allow it (not_allowed, not_own_work), the X-Requested-With header is missing on a change that has no bearer token (forbidden), or the host name is not allowed.'),
+  Forbidden: errorResponse('The level of the person does not allow it (not_allowed, not_own_work), only a person can do it (people_only), the X-Requested-With header is missing on a change that has no bearer token (forbidden), or the host name is not allowed.'),
   NotFound: errorResponse('Not found.'),
   Conflict: errorResponse('Conflicts with the current state (see the code).'),
   PreconditionFailed: errorResponse('If-Match does not match the current version (version_mismatch).'),
@@ -622,6 +801,9 @@ const parameters: Record<string, Json> = {
   Cursor: { name: 'cursor', in: 'query', description: 'nextCursor of the previous page.', schema: { type: 'string' } },
   IfMatch: { name: 'If-Match', in: 'header', description: 'The version the change is based on, for example "3".', schema: { type: 'string' } },
   AcceptLanguage: { name: 'Accept-Language', in: 'header', description: 'fi or en: the language of error messages.', schema: { type: 'string' } },
+  DatasetFilter: { name: 'datasetId', in: 'query', description: 'Only of this dataset.', schema: { type: 'string' } },
+  EndpointFilter: { name: 'endpointId', in: 'query', description: 'Only of this endpoint.', schema: { type: 'string' } },
+  History: { name: 'history', in: 'query', description: 'true: also the approvals that have ended.', schema: { type: 'boolean', default: false } },
   Lang: { name: 'lang', in: 'query', description: 'Language of a report or file (default from Accept-Language).', schema: { type: 'string', enum: ['en', 'fi'] } },
   Format: { name: 'format', in: 'query', description: 'File format (default json).', schema: { type: 'string', enum: ['json', 'csv', 'html'] } },
   IdempotencyKey: {
@@ -955,7 +1137,7 @@ export function openApiDocument(version: string): Json {
         id: 'deleteDataset',
         tag: 'datasets',
         summary: 'Delete a dataset',
-        description: 'Deletes the dataset, its questions and its runs. Refused while a run of it is in progress. An operator can delete only a dataset that is their own and has no runs of others (403 not_own_work).',
+        description: 'Deletes the dataset, its questions and its runs. Refused while a run of it is in progress (409 run_active) and while it has an approved baseline (409 baseline_in_use). An operator can delete only a dataset that is their own and has no runs of others (403 not_own_work).',
         params: ['IfMatch'],
         status: '204',
         responseDescription: 'Deleted.',
@@ -1074,7 +1256,7 @@ export function openApiDocument(version: string): Json {
         id: 'deleteEndpoint',
         tag: 'endpoints',
         summary: 'Delete an endpoint',
-        description: 'Past runs keep a copy of its settings. Refused while a run uses it.',
+        description: 'Past runs keep a copy of its settings; its acceptance criteria and the history of its approved baselines are deleted. Refused while a run uses it (409 run_active) and while it has an approved baseline (409 baseline_in_use).',
         params: ['IfMatch'],
         status: '204',
         responseDescription: 'Deleted.',
@@ -1174,7 +1356,7 @@ export function openApiDocument(version: string): Json {
         tag: 'runs',
         summary: 'Run history',
         description: 'Newest first; datasetId narrows to one dataset.',
-        params: ['Limit', 'Cursor'],
+        params: ['DatasetFilter', 'Limit', 'Cursor'],
         response: ref('RunPage'),
       }),
       post: op({
@@ -1200,7 +1382,7 @@ export function openApiDocument(version: string): Json {
         id: 'deleteRun',
         tag: 'runs',
         summary: 'Delete a run',
-        description: 'Refused while the run is in progress. An operator can delete only their own runs (403 not_own_work).',
+        description: 'Refused while the run is in progress (409 run_active) and while it is an approved baseline (409 baseline_in_use). An operator can delete only their own runs (403 not_own_work).',
         status: '204',
         responseDescription: 'Deleted.',
         errors: ['Unauthorized', 'Forbidden', 'NotFound', 'Conflict'],
@@ -1240,6 +1422,110 @@ export function openApiDocument(version: string): Json {
         responseContent: file('The report, as an attachment.').content as Json,
         responseDescription: 'The report, as an attachment.',
         errors: ['BadRequest', 'Unauthorized', 'NotFound', 'Conflict'],
+      }),
+    },
+    '/runs/{id}/verdict': {
+      parameters: [p('Id')],
+      get: op({
+        id: 'getRunVerdict',
+        tag: 'baselines',
+        summary: 'Whether a run met the criteria',
+        description:
+          'The verdict that was given when the run finished, with the reasons and everything it was based on. Passing does not prove that the answers are right, and the scores of a language model are never a criterion. A run that has not finished is not_judged with the reason run_not_completed.',
+        response: ref('RunVerdict'),
+        responseExample: { summary: 'A run that failed', value: EXAMPLE_VERDICT },
+        errors: ['Unauthorized', 'NotFound'],
+      }),
+      post: op({
+        id: 'postRunVerdict',
+        tag: 'baselines',
+        summary: 'Judge a run that has not been judged',
+        description:
+          'For a completed run from before the criteria or the baseline: judges it with those of this moment. A run that has passed or failed is not judged again (409 already_judged), because changed criteria apply to new runs. Also 409: run_not_completed, no_criteria, endpoint_deleted.',
+        response: ref('RunVerdict'),
+        errors: ['Unauthorized', 'Forbidden', 'NotFound', 'Conflict'],
+      }),
+    },
+    '/runs/{id}/acceptance': {
+      parameters: [p('Id')],
+      put: op({
+        id: 'putRunAcceptance',
+        tag: 'baselines',
+        summary: 'Accept a run that failed',
+        description: 'A person accepts the run knowingly, with a comment. The verdict stays failed. Programs cannot do this (403 people_only), and a run that did not fail does not need it (409 not_failed).',
+        body: ref('AcceptanceInput'),
+        bodyExample: { summary: 'A known reason', value: { comment: 'The source was moved on purpose. The dataset will be corrected.' } },
+        response: ref('RunVerdict'),
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict'],
+      }),
+      delete: op({
+        id: 'deleteRunAcceptance',
+        tag: 'baselines',
+        summary: 'Take the acceptance away',
+        description: 'The run is again one that failed and that nobody has accepted. Programs cannot do this (403 people_only).',
+        response: ref('RunVerdict'),
+        errors: ['Unauthorized', 'Forbidden', 'NotFound'],
+      }),
+    },
+    '/datasets/{id}/criteria/{endpointId}': {
+      parameters: [p('Id'), p('EndpointId')],
+      get: op({
+        id: 'getCriteria',
+        tag: 'baselines',
+        summary: 'Get the acceptance criteria',
+        description: 'Of a dataset and an endpoint. When none have been saved, the version is 0 and every criterion is empty.',
+        response: ref('CriteriaRecord'),
+        responseExample: { summary: 'Criteria', value: { datasetId: EXAMPLE_DATASET.id, endpointId: EXAMPLE_BASELINE.endpointId, criteria: EXAMPLE_CRITERIA, version: 2, updatedAt: '2026-12-18T10:05:00.000Z' } },
+        responseHeaders: etag,
+        errors: ['Unauthorized', 'NotFound'],
+      }),
+      put: op({
+        id: 'putCriteria',
+        tag: 'baselines',
+        summary: 'Replace the acceptance criteria',
+        description: 'They apply to the runs that finish after this; earlier verdicts stay. An empty object removes every criterion. Send If-Match to refuse a change based on an older version; "0" when there were none.',
+        params: ['IfMatch'],
+        body: ref('Criteria'),
+        bodyExample: { summary: 'Some criteria', value: { k: 5, recall: { min: 0.8, maxDecreasePoints: 5 }, errorRate: { max: 0.05 }, criticalQuestions: true } },
+        response: ref('CriteriaRecord'),
+        responseHeaders: etag,
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'PreconditionFailed'],
+      }),
+    },
+    '/baselines': {
+      get: op({
+        id: 'listBaselines',
+        tag: 'baselines',
+        summary: 'List approved baselines',
+        description: 'With datasetId and endpointId the list has the approved baseline of that pair as its only item, or nothing. With history=true also the approvals that have ended, the newest first.',
+        params: ['DatasetFilter', 'EndpointFilter', 'History', 'Limit', 'Cursor'],
+        response: ref('BaselinePage'),
+        responseExample: { summary: 'The approved baseline of a dataset and an endpoint', value: { items: [EXAMPLE_BASELINE], nextCursor: null } },
+      }),
+      post: op({
+        id: 'createBaseline',
+        tag: 'baselines',
+        summary: 'Approve a run as the baseline',
+        description:
+          'A person approves a completed run as the baseline of its dataset and endpoint. The earlier approval ends and stays as history. Programs cannot do this (403 people_only). 409: run_not_completed, already_baseline, endpoint_deleted.',
+        body: ref('BaselineInput'),
+        bodyExample: { summary: 'An approval', value: { runId: EXAMPLE_BASELINE.runId, comment: EXAMPLE_BASELINE.comment } },
+        status: '201',
+        response: ref('Baseline'),
+        responseDescription: 'Approved.',
+        errors: ['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict'],
+      }),
+    },
+    '/baselines/{id}': {
+      parameters: [p('Id')],
+      delete: op({
+        id: 'deleteBaseline',
+        tag: 'baselines',
+        summary: 'Take an approval away',
+        description: 'The dataset and the endpoint then have no approved baseline. The approval stays as history. Programs cannot do this (403 people_only). One that has ended already is refused (409 approval_ended).',
+        status: '204',
+        responseDescription: 'Taken away.',
+        errors: ['Unauthorized', 'Forbidden', 'NotFound', 'Conflict'],
       }),
     },
     '/comparisons': {
@@ -1284,7 +1570,7 @@ export function openApiDocument(version: string): Json {
         tag: 'admin',
         access: 'admin',
         summary: 'Export everything',
-        description: 'All datasets, endpoints, judges and runs as one rag-quality-studio-export document, without credentials, people, the audit log or demo data.',
+        description: 'All datasets, endpoints, judges, runs, acceptance criteria and approved baselines as one rag-quality-studio-export document, without credentials, people, the audit log or demo data.',
         response: ref('ExportDocument'),
         errors: ['Unauthorized'],
       }),
@@ -1323,6 +1609,7 @@ export function openApiDocument(version: string): Json {
       { name: 'endpoints', description: 'RAG endpoints: the REST and fixture adapters.' },
       { name: 'judges', description: 'Optional models for the subjective, model-based answer evaluation.' },
       { name: 'runs', description: 'Evaluation runs and their results.' },
+      { name: 'baselines', description: 'Approved baselines, acceptance criteria and the verdicts of runs.' },
       { name: 'reports', description: 'Reports and baseline versus candidate comparisons.' },
       { name: 'admin', description: 'Demo data, export and import.' },
     ],
@@ -1332,6 +1619,7 @@ export function openApiDocument(version: string): Json {
       responses,
       parameters: {
         ...parameters,
+        EndpointId: { name: 'endpointId', in: 'path', required: true, description: 'The endpoint id.', schema: { type: 'string' } },
         Baseline: { name: 'baseline', in: 'query', required: true, description: 'The baseline run id.', schema: { type: 'string' } },
         Candidate: { name: 'candidate', in: 'query', required: true, description: 'The candidate run id.', schema: { type: 'string' } },
       },

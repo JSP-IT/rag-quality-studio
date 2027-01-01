@@ -3,6 +3,7 @@ import { kindLabel, metricLabel, outcomeLabel, reasonLabel, reportText } from '.
 import { api, links, type Comparison, type MetricDelta, type MetricGroup, type QuestionChangeStatus, type QuestionSide, type Run } from '../api';
 import { runName } from '../components/RunTable';
 import { Badge, Empty, ErrorNotice, Field, Loading, Notice, PageHeader, useLoad } from '../components/ui';
+import { VerdictText } from '../components/Verdict';
 import { dateTime, delta, integer, metric } from '../format';
 import { useI18n } from '../i18n';
 import { navigate, paths } from '../router';
@@ -107,6 +108,12 @@ function ComparisonView({ comparison: c }: { comparison: Comparison }) {
         </a>
       </div>
 
+      <section className="card" aria-labelledby="cmp-verdict">
+        <h2 id="cmp-verdict">{reportText(language, 'verdict')}</h2>
+        <p className="hint">{reportText(language, 'verdictOfCandidate')}</p>
+        <VerdictText verdict={c.verdict} acceptance={c.acceptance} refs={new Map(c.questions.map((q) => [q.questionId, q.ref]))} />
+      </section>
+
       <dl className="stats counts" aria-label={t('compare.counts')}>
         {(['regressed', 'improved', 'mixed', 'unchanged'] as const).map((status) => (
           <div key={status} className={`count-${status}`}>
@@ -201,7 +208,7 @@ function ComparisonView({ comparison: c }: { comparison: Comparison }) {
                       <code>{q.ref || '–'}</code>
                     </td>
                     <td>
-                      {q.text} <span className="sub-inline">({kindLabel(language, q.kind)})</span>
+                      {q.text} <span className="sub-inline">({kindLabel(language, q.kind)})</span> {q.critical ? <Badge tone="info">{reportText(language, 'critical')}</Badge> : null}
                     </td>
                     <td>
                       <Badge tone={STATUS_TONE[q.status]}>{reportText(language, q.status)}</Badge>

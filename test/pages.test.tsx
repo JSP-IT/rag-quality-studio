@@ -5,6 +5,8 @@ import { request, type AuditEntry, type Role } from '../src/api';
 import { translator } from '../src/i18n';
 import { en } from '../src/i18n/en';
 import { detailText } from '../src/pages/AuditLog';
+import { noCriteria } from '../server/src/eval/gate';
+import { result, run as runOf } from '../server/test/run-data';
 import { fakeServer, info } from './fake-server';
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -245,6 +247,107 @@ describe('an endpoint', () => {
   });
 });
 
+describe('a run', () => {
+  const made = runOf('r1', [{ ...result('first', 1, 'answerable', ['A'], ['X', 'A'], ['A']), ref: 'q-1', critical: true }, result('second', 2, 'answerable', ['B'], ['B'], ['B'])]);
+  const check = { criterion: 'minimum' as const, metric: 'mrr', result: 'not_met' as const, limit: 0.8, value: 0.75, runValue: 0.75, baselineValue: null, questionIds: [] };
+  const criticalCheck = { ...check, criterion: 'critical_questions' as const, metric: null, limit: 0, value: 1, runValue: null, questionIds: ['first'] };
+  const decided = { id: 'p2', name: 'Onni Example' };
+  const baseline = { id: 'b1', datasetId: 'ds', endpointId: 'e', runId: 'r0', runLabel: 'Good one', runCreatedAt: '', comment: 'Checked by hand.', approvedBy: decided, approvedAt: '2026-12-20T10:00:00Z', current: true, endedAt: null, endedBy: null };
+  const verdict = { ...made.run.verdict, status: 'failed' as const, reason: null, reasons: [check, criticalCheck], judgedAt: '2026-12-27T10:00:00Z', appVersion: '0.3.0', baseline: { id: 'b1', runId: 'r0', runLabel: 'Good one', approvedAt: '2026-12-20T10:00:00Z' } };
+  const criteria = { datasetId: 'ds', endpointId: 'e', version: 3, updatedAt: '2026-12-20T10:00:00Z', criteria: { ...noCriteria(), mrr: { min: 0.8, maxDecreasePoints: null }, criticalQuestions: true } };
+  const show = (role: Role, change: object = {}, more: Record<string, unknown> = {}) => {
+    const sent = fakeServer({
+      'GET /info': info({}, role),
+      'GET /runs/r1': { ...made.run, endpointId: 'e', verdict, ...change },
+      'GET /runs/r1/results': { items: made.results, nextCursor: null },
+      'GET /datasets/ds/criteria/e': criteria,
+      'GET /baselines': { items: [baseline, { ...baseline, id: 'b0', runId: null, runLabel: 'Older', current: false, endedAt: '2026-12-20T10:00:00Z', endedBy: decided }], nextCursor: null },
+      ...more,
+    });
+    window.location.hash = '#/runs/r1';
+    render(<App />);
+    return sent;
+  };
+
+  it('tells its verdict and the reasons in words, and what a verdict does not prove', async () => {
+    show('viewer');
+    const section = within(await screen.findByRole('region', { name: 'Verdict' }));
+    expect(section.getByText('Failed')).toBeVisible();
+    expect(section.getByText('MRR (mean reciprocal rank): 0.750; at least 0.800 is needed.')).toBeVisible();
+    // Questions are named by their references, not by their ids.
+    expect(section.getByText('q-1')).toBeVisible();
+    expect(section.getByText(/Passing does not prove that the answers are right/)).toBeVisible();
+    expect(section.getByRole('link', { name: 'Compare the run with that baseline' })).toHaveAttribute('href', '#/compare?baseline=r0&candidate=r1');
+    const approved = within(await screen.findByRole('region', { name: 'Approved baseline' }));
+    expect(approved.getByText(/approved by Onni Example, .*: Checked by hand\.$/)).toBeVisible();
+    expect(approved.getByText('Earlier approvals (1)')).toBeVisible();
+    // Who only reads sees the criteria but changes nothing.
+    expect(screen.getByLabelText('MRR (mean reciprocal rank): at least (0–1)')).toHaveValue(0.8);
+    expect(screen.getByLabelText('MRR (mean reciprocal rank): at least (0–1)')).toBeDisabled();
+    for (const name of ['Save criteria', 'Approve this run as the baseline', 'Accept in spite of the verdict']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('is approved as the baseline and accepted only with a comment', async () => {
+    const sent = show('operator', {}, { 'POST /baselines': baseline, 'PUT /runs/r1/acceptance': {} });
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve this run as the baseline' }));
+    expect(screen.getByLabelText('Comment')).toBeRequired();
+    type('Comment', 'Looks right.');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve this run as the baseline' }));
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST')).toMatchObject({ path: '/baselines', body: { runId: 'r1', comment: 'Looks right.' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept in spite of the verdict' }));
+    const form = within(screen.getByRole('form', { name: 'Accept in spite of the verdict' }));
+    fireEvent.change(form.getByLabelText('Comment'), { target: { value: 'Known.' } });
+    fireEvent.click(form.getByRole('button', { name: 'Accept in spite of the verdict' }));
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')).toMatchObject({ path: '/runs/r1/acceptance', body: { comment: 'Known.' } }));
+  });
+
+  it('shows an acceptance beside the verdict', async () => {
+    show('operator', { acceptance: { comment: 'Known.', acceptedBy: decided, acceptedAt: '2026-12-28T10:00:00Z' } });
+    const section = within(await screen.findByRole('region', { name: 'Verdict' }));
+    expect(section.getByText('Failed')).toBeVisible();
+    expect(section.getByText('Accepted by a person in spite of the verdict')).toBeVisible();
+    expect(section.getByText(/^Onni Example, .*: Known\.$/)).toBeVisible();
+    expect(section.getByRole('button', { name: 'Take back the acceptance' })).toBeVisible();
+  });
+
+  it('has criteria that are changed with the version that was read, and empty ones are no demand', async () => {
+    const sent = show('operator', { verdict: { ...made.run.verdict, reason: 'no_criteria' } }, { 'PUT /datasets/ds/criteria/e': criteria });
+    const min = await screen.findByLabelText('MRR (mean reciprocal rank): at least (0–1)');
+    fireEvent.change(min, { target: { value: '' } });
+    type('k of recall and hit rate', '3');
+    type('Recall@k: may fall at most (percentage points)', '2.5');
+    type('Questions that may get worse than in the baseline, at most', '0');
+    fireEvent.click(screen.getByText('Save criteria'));
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ ...noCriteria(), k: 3, recall: { min: null, maxDecreasePoints: 2.5 }, maxRegressed: 0, criticalQuestions: true }));
+    // A run that finished before there were criteria can be judged later.
+    expect(screen.getByRole('button', { name: 'Judge now' })).toBeVisible();
+  });
+
+  it('has its verdict and its approval in the list of runs', async () => {
+    fakeServer({ 'GET /info': info({}, 'viewer'), 'GET /runs': { items: [{ ...made.run, verdict, acceptance: { comment: '', acceptedBy: decided, acceptedAt: '' }, approvedBaseline: true }], nextCursor: null } });
+    window.location.hash = '#/runs';
+    render(<App />);
+    const row = within((await screen.findByRole('link', { name: 'r1' })).closest('tr')!);
+    for (const text of ['Completed', 'Failed', 'Accepted by a person', 'Approved baseline']) expect(row.getByText(text)).toBeVisible();
+  });
+});
+
+describe('a question', () => {
+  it('is marked as critical in the editor, and the mark is a word in the list', async () => {
+    const q = { id: 'q1', datasetId: 'd1', position: 1, ref: 'q-1', text: 'What?', kind: 'abstain', expectedSources: [], referenceAnswer: '', tags: [], notes: '', critical: true, version: 1 };
+    const sent = fakeServer({ 'GET /info': info({}, 'operator'), 'GET /datasets/d1': dataset, 'GET /datasets/d1/questions': { items: [q], nextCursor: null }, 'POST /datasets/d1/questions': q });
+    window.location.hash = '#/datasets/d1';
+    render(<App />);
+    expect(await screen.findByText('Critical')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    type('Kind', 'abstain');
+    type('Question', 'Why?');
+    fireEvent.click(screen.getByLabelText('Critical question'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]!);
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ text: 'Why?', critical: true }));
+  });
+});
+
 describe('people', () => {
   it('tells when nobody signs in, and offers the first administrator', async () => {
     fakeServer({ 'GET /info': info() });
@@ -278,7 +381,7 @@ describe('the audit log', () => {
   it('has a text for every action that the server writes', async () => {
     const { readFileSync, readdirSync } = await import('node:fs');
     const source = readdirSync('server/src/routes').map((f) => readFileSync(`server/src/routes/${f}`, 'utf8')).join('\n') + readFileSync('server/src/reset-password.ts', 'utf8');
-    const actions = [...source.matchAll(/'((?:sign_in|sign_out|setup|person|password|dataset|question|endpoint|judge|run|comparison|demo|installation)(?:\.[a-z_]+)?)'/g)].map((m) => m[1]!).filter((a) => a.includes('.') || a.startsWith('sign'));
+    const actions = [...source.matchAll(/'((?:sign_in|sign_out|setup|person|password|dataset|question|endpoint|judge|run|criteria|baseline|comparison|demo|installation)(?:\.[a-z_]+)?)'/g)].map((m) => m[1]!).filter((a) => a.includes('.') || a.startsWith('sign'));
     expect(new Set(actions).size).toBeGreaterThan(30);
     expect([...new Set(actions)].filter((a) => !(`audit.${a}` in en))).toEqual([]);
   });
