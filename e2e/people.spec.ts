@@ -12,11 +12,13 @@ test.use({ bypassCSP: true });
 const port = Number(process.env.E2E_PORT ?? 3312) + 1;
 // Browsers take every name under .localhost to this computer.
 const url = `http://rag.workbench.localhost:${port}/`;
+/** The address of another application under the same parent domain. */
+const workbench = `http://workbench.localhost:${port + 20}`;
 const PASSWORD = 'a long password';
 let server: ChildProcess;
 
 test.beforeAll(async () => {
-  server = await startServer(port, { SETUP_CODE: 'browser-test-code' });
+  server = await startServer(port, { SETUP_CODE: 'browser-test-code', SUMMARY_ORIGIN: workbench });
 });
 test.afterAll(() => void server?.kill());
 
@@ -196,3 +198,47 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the start page of another application reads the summary with the session of the person, and nothing else', async ({ page, browser }) => {
+  // The browser asks with its own cookies and rules; only the page of the other application is a stand-in.
+  const standIn = (p: Page) => p.route(`${workbench}/`, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Start</title>' }));
+  const ask = (p: Page, path: string) =>
+    p.evaluate(async (address) => {
+      try {
+        const response = await fetch(address, { credentials: 'include' });
+        return { status: response.status, body: (await response.json()) as { items?: { key: string; path: string }[]; keys?: { name: string }[] } };
+      } catch {
+        return { status: 0, body: {} as { items?: { key: string; path: string }[]; keys?: { name: string }[] } };
+      }
+    }, `${url}api/v1/${path}`);
+
+  await signIn(page, 'aino@example.com');
+  await page.getByRole('button', { name: 'Load demo' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Baseline versus candidate' })).toBeVisible({ timeout: 30_000 });
+  await standIn(page);
+  await page.goto(`${workbench}/`);
+  const { status, body } = await ask(page, 'summary');
+  expect(status).toBe(200);
+  expect(body.items!.map((i) => i.key)).toEqual(['runs.running', 'quality.hit', 'verdict.failed']);
+  expect(body.keys).toBeDefined();
+  for (const path of ['runs', 'info', 'people']) expect((await ask(page, path)).status, path).toBe(0);
+
+  // Every address opens a page that shows the same.
+  const errors = watchErrors(page);
+  for (const item of body.items!) {
+    await page.goto(new URL(item.path, url).href);
+    await expect(page.getByRole('heading', { level: 1, name: item.key === 'quality.hit' ? /Candidate: reranker v2/ : 'Runs' })).toBeVisible();
+  }
+  await expect(page.getByRole('button', { name: 'Criteria not met (1)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('row')).toHaveCount(2);
+  expect(await axe(page)).toEqual([]);
+  expect(errors).toEqual([]);
+
+  // Without a session the other page can tell that one has to sign in.
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await standIn(other);
+  await other.goto(`${workbench}/`);
+  expect((await ask(other, 'summary')).status).toBe(401);
+  await context.close();
+});

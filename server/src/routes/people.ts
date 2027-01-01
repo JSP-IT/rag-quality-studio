@@ -227,5 +227,6 @@ export async function registerPeopleRoutes(app: FastifyInstance, ctx: AppContext
     judgeEnabled: config.judgeEnabled,
     auditRetentionDays: config.auditRetentionDays,
     sessionHours: SESSION_HOURS,
+    summaryOrigin: config.summaryOrigin,
   }));
 }

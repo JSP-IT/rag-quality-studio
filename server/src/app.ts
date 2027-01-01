@@ -21,6 +21,7 @@ import { registerMetaRoutes } from './routes/meta.ts';
 import { registerPeopleRoutes } from './routes/people.ts';
 import { registerTokenRoutes } from './routes/tokens.ts';
 import { registerRunRoutes } from './routes/runs.ts';
+import { registerSummaryRoutes, summaryCors } from './routes/summary.ts';
 import { registerBackchannelLogout, registerSsoRoutes } from './routes/sso.ts';
 import { actorOf, authenticate, authorise, needs, signInMode, type Access } from './security/access.ts';
 import { SecretBox } from './security/crypto.ts';
@@ -155,6 +156,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   app.addHook('onSend', async (req, reply, payload) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!reply.hasHeader(k)) reply.header(k, v);
     if (pathOf(req.url).startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    // Also on errors, so that the other page can tell that one has to sign in.
+    reply.headers(summaryCors(config.summaryOrigin, req.method, pathOf(req.url), req.headers.origin));
     return payload;
   });
 
@@ -210,7 +213,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
     if (!access) return;
     req.auth = authenticate(req, config, people, sessions, tokens);
     if (!req.auth && access !== 'public') throw new HttpError(401, 'unauthorized');
-    // Browsers cannot send this header cross-site without CORS (which is not enabled), so a page elsewhere cannot make
+    // Browsers cannot send this header cross-site without CORS (which is enabled only for reading the summary), so a page elsewhere cannot make
     // changes through a signed-in browser or a browser on the same machine. Programs with the bearer token need none.
     const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
     if (write && !req.auth?.bearer && req.headers[CSRF_HEADER] !== CSRF_VALUE) throw new HttpError(403, 'forbidden');
@@ -224,6 +227,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; c
   await registerEndpointRoutes(app, ctx);
   await registerRunRoutes(app, ctx);
   await registerBaselineRoutes(app, ctx);
+  await registerSummaryRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
 
   // Both in a scope of their own: one answers errors with a page, and only the other reads a form.

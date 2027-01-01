@@ -698,6 +698,40 @@ export class Store {
     this.db.prepare('DELETE FROM runs WHERE id = ?').run(id);
   }
 
+  countActiveRuns(): number {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE status IN ('queued', 'running')").get() as Row).n);
+  }
+
+  latestCompletedRun(): Run | null {
+    const r = this.db.prepare("SELECT id FROM runs WHERE status = 'completed' ORDER BY created_at DESC, id DESC LIMIT 1").get() as Row | undefined;
+    return r ? this.requireRun(String(r.id)) : null;
+  }
+
+  /** What a run is compared with: the approved baseline of its dataset and endpoint, or the completed run before it. */
+  baselineFor(run: Run): string | null {
+    if (!run.endpointId) return null;
+    const approved = this.currentBaseline(run.datasetId, run.endpointId);
+    // The approved baseline itself has nothing to be compared with.
+    if (approved) return approved.runId === run.id ? null : approved.runId;
+    const r = this.db
+      .prepare("SELECT id FROM runs WHERE dataset_id = ? AND endpoint_id = ? AND status = 'completed' AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT 1")
+      .get(run.datasetId, run.endpointId, run.createdAt, run.id) as Row | undefined;
+    return r ? String(r.id) : null;
+  }
+
+  /** Datasets and endpoints whose latest completed run failed its criteria and nobody has accepted it. See domain/pairs.ts. */
+  countFailedPairs(): number {
+    const r = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM (
+           SELECT verdict, acceptance, ROW_NUMBER() OVER (PARTITION BY dataset_id, endpoint_id ORDER BY created_at DESC, id DESC) AS age
+           FROM runs WHERE status = 'completed' AND endpoint_id IS NOT NULL
+         ) WHERE age = 1 AND acceptance IS NULL AND json_extract(verdict, '$.status') = 'failed'`,
+      )
+      .get() as Row;
+    return Number(r.n);
+  }
+
   setVerdict(runId: string, verdict: Verdict): void {
     this.db.prepare('UPDATE runs SET verdict = ? WHERE id = ?').run(JSON.stringify(verdict), runId);
   }

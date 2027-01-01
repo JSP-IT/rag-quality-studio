@@ -78,6 +78,7 @@ taken away.
 - Every route is registered with the right it needs (`needs('read' | 'work' | 'audit' | 'admin' | 'signedIn' | 'public')`); the
   server does not start with a route that has none. A change and its entry in the audit log are written in one transaction
   (`ctx.record`).
+- `GET /api/v1/summary` (`routes/summary.ts`) is the only address that another origin can be allowed to read (`SUMMARY_ORIGIN`).
 
 ## Web interface
 

@@ -122,6 +122,24 @@ The server sends a strict Content-Security-Policy without inline scripts or styl
 API.
 Downloaded HTML reports have their own policy that allows no scripts and no external content at all.
 
+### The summary for another origin
+
+With `SUMMARY_ORIGIN` the pages of one other origin, such as the start page of AI Security Workbench, may read
+`GET /api/v1/summary` in the browser with the session of the person. Without the setting no other origin can read anything.
+
+- Only that path, only `GET`, and only when the `Origin` of the request is exactly the setting: the answer then has
+  `Access-Control-Allow-Origin` with that origin, never `*`, and `Access-Control-Allow-Credentials: true`. It has them also with
+  `401`, so that the page can tell the person to sign in. No other path, method or header is allowed. An invalid setting stops the
+  server at the start.
+- The answer has numbers, addresses in the studio and, for administrators, the names and last days of the tokens of programs. It has
+  no titles, questions, names of people or secrets. What a person gets is what they see in the studio itself.
+- The session cookie stays `SameSite=Strict`, so the browser sends it only when both applications are under the same registrable domain,
+  such as `workbench.example.com` and `rag.example.com`.
+- A session ends 12 hours after signing in, whether the summary is asked or not.
+- While nobody signs in, everyone who can reach the studio can read everything, and the pages of that origin can read the summary.
+
+Set only an origin that you run yourself: a page there gets the figures of everyone who opens it while signed in here.
+
 ## Deployment checklist
 
 1. Keep the default binding to localhost, or put the studio behind a **reverse proxy with HTTPS**.

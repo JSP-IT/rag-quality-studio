@@ -11,6 +11,9 @@ describe('routes', () => {
     expect(parseRoute('#/endpoints/new')).toEqual({ page: 'endpoint', id: null });
     expect(parseRoute('#/endpoints/e1')).toEqual({ page: 'endpoint', id: 'e1' });
     expect(parseRoute('#/runs/new?dataset=d1')).toEqual({ page: 'newRun', datasetId: 'd1' });
+    expect(parseRoute('#/runs')).toEqual({ page: 'runs', show: 'all' });
+    expect(parseRoute('#/runs?show=failed')).toEqual({ page: 'runs', show: 'failed' });
+    expect(parseRoute('#/runs?show=other')).toEqual({ page: 'runs', show: 'all' });
     expect(parseRoute('#/runs/r1')).toEqual({ page: 'run', id: 'r1' });
     expect(parseRoute('#/compare?baseline=a&candidate=b')).toEqual({ page: 'compare', baseline: 'a', candidate: 'b' });
     for (const page of ['people', 'audit', 'account', 'settings']) expect(parseRoute(`#/${page}`)).toEqual({ page });
