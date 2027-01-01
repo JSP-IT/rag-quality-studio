@@ -1,5 +1,6 @@
 // The figures that the start page of another application reads in the browser, with a server of its own.
 import type { ChildProcess } from 'node:child_process';
+import { createServer } from 'node:http';
 import { expect, test, type Page } from '@playwright/test';
 import { axe, startServer, watchErrors } from './server';
 
@@ -11,15 +12,20 @@ const port = Number(process.env.E2E_PORT ?? 3312) + 4;
 const url = `http://rag.workbench.localhost:${port}/`;
 const workbench = `http://workbench.localhost:${port + 1}`;
 let server: ChildProcess;
+// Really served, because browsers do not let a page from elsewhere ask for an address on this computer.
+const startPage = createServer((_req, res) => res.setHeader('Content-Type', 'text/html').end('<!doctype html><title>Start</title>'));
 
 test.beforeAll(async () => {
+  startPage.listen(port + 1, '127.0.0.1');
   server = await startServer(port, { SETUP_CODE: 'browser-test-code', SUMMARY_ORIGIN: workbench });
 });
-test.afterAll(() => void server?.kill());
+test.afterAll(() => {
+  server?.kill();
+  startPage.close();
+});
 
 test('the start page of another application reads the summary with the session of the person, and nothing else', async ({ page, browser }) => {
-  // The browser asks with its own cookies and rules; only the page of the other application is a stand-in.
-  const standIn = (p: Page) => p.route(`${workbench}/`, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Start</title>' }));
+  // The browser asks with its own cookies and rules.
   const ask = (p: Page, path: string) =>
     p.evaluate(async (address) => {
       try {
@@ -40,7 +46,6 @@ test('the start page of another application reads the summary with the session o
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Overview' }).click();
   await page.getByRole('button', { name: 'Load demo' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Baseline versus candidate' })).toBeVisible({ timeout: 30_000 });
-  await standIn(page);
   await page.goto(`${workbench}/`);
   const { status, body } = await ask(page, 'summary');
   expect(status).toBe(200);
@@ -62,7 +67,6 @@ test('the start page of another application reads the summary with the session o
   // Without a session the other page can tell that one has to sign in.
   const context = await browser.newContext();
   const other = await context.newPage();
-  await standIn(other);
   await other.goto(`${workbench}/`);
   expect((await ask(other, 'summary')).status).toBe(401);
   await context.close();
