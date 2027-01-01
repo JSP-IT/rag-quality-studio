@@ -41,6 +41,8 @@ export interface Config {
   /** Host names the app answers to (DNS rebinding protection); empty: see allowedHostsFor. */
   allowedHosts: string[];
   publicUrl: string | null;
+  /** The one other origin whose pages may read the summary with the person's session; null: none. */
+  summaryOrigin: string | null;
   allowPrivateNetworks: boolean;
   endpointAllowList: AllowList;
   /** Upper limits for the per-endpoint timeout and response size. */
@@ -120,6 +122,15 @@ function publicUrlOf(value: string | undefined, errors: string[]): string | null
   return v;
 }
 
+function originOf(name: string, value: string | undefined, errors: string[]): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  // A browser sends the origin in just this form, so anything else would never match.
+  if (/^https?:\/\/[^*]+$/.test(v) && URL.canParse(v) && new URL(v).origin === v) return v;
+  errors.push(`${name} must be one origin without a path, such as https://workbench.example.com`);
+  return null;
+}
+
 const isLocalHost = (name: string) => ['localhost', '127.0.0.1', '[::1]'].includes(name) || name.endsWith('.localhost');
 
 /** Single sign-on is on when OIDC_ISSUER is set. Then the other settings must be there too. */
@@ -192,6 +203,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((h) => h.trim().toLowerCase())
       .filter(Boolean),
     publicUrl,
+    summaryOrigin: originOf('SUMMARY_ORIGIN', env.SUMMARY_ORIGIN, errors),
     allowPrivateNetworks: bool(env.ALLOW_PRIVATE_NETWORKS, false),
     endpointAllowList,
     maxTimeoutMs: int('MAX_TIMEOUT_MS', env.MAX_TIMEOUT_MS, 120_000, 1_000, 600_000, errors),

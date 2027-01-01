@@ -106,6 +106,8 @@ describe('OpenAPI document', () => {
     expectValid('ExportDocument', (await call(app, 'GET', '/api/v1/export')).json());
     expectValid('Error', (await call(app, 'GET', '/api/v1/runs/missing')).json());
     const admin = signedIn(app, ctx, 'admin');
+    ctx.tokens.create({ name: 'Nightly', role: 'viewer', days: 1 });
+    expectValid('Summary', (await admin.call('GET', '/api/v1/summary')).json());
     expectValid('AppInfo', (await admin.call('GET', '/api/v1/info')).json());
     expectValid('Person', (await admin.call('GET', `/api/v1/people/${admin.person.id}`)).json());
     expectValid('PersonPage', (await admin.call('GET', '/api/v1/people')).json());

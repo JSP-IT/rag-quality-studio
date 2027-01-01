@@ -1,13 +1,16 @@
 // Hash-based routing (#/runs/abc), so the built client works from any path without server-side rewrite rules.
 import { useSyncExternalStore } from 'react';
 
+/** Which runs the page shows: all, those in progress, or those that failed their criteria and nobody has accepted. */
+export type RunFilter = 'all' | 'running' | 'failed';
+
 export type Route =
   | { page: 'home' }
   | { page: 'datasets' }
   | { page: 'dataset'; id: string }
   | { page: 'endpoints' }
   | { page: 'endpoint'; id: string | null }
-  | { page: 'runs' }
+  | { page: 'runs'; show: RunFilter }
   | { page: 'newRun'; datasetId: string | null }
   | { page: 'run'; id: string }
   | { page: 'compare'; baseline: string | null; candidate: string | null }
@@ -30,7 +33,10 @@ export function parseRoute(hash: string): Route {
   if (first === 'datasets' && second && parts.length === 2) return { page: 'dataset', id: second };
   if (first === 'endpoints' && parts.length === 1) return { page: 'endpoints' };
   if (first === 'endpoints' && second && parts.length === 2) return { page: 'endpoint', id: second === 'new' ? null : second };
-  if (first === 'runs' && parts.length === 1) return { page: 'runs' };
+  if (first === 'runs' && parts.length === 1) {
+    const show = params.get('show');
+    return { page: 'runs', show: show === 'running' || show === 'failed' ? show : 'all' };
+  }
   if (first === 'runs' && second === 'new' && parts.length === 2) return { page: 'newRun', datasetId: params.get('dataset') };
   if (first === 'runs' && second && parts.length === 2) return { page: 'run', id: second };
   if (first === 'compare' && parts.length === 1) return { page: 'compare', baseline: params.get('baseline'), candidate: params.get('candidate') };
@@ -70,7 +76,7 @@ export const paths = {
   dataset: (id: string) => `#/datasets/${e(id)}`,
   endpoints: () => '#/endpoints',
   endpoint: (id: string | null) => `#/endpoints/${id ? e(id) : 'new'}`,
-  runs: () => '#/runs',
+  runs: (show: RunFilter = 'all') => `#/runs${show === 'all' ? '' : `?show=${show}`}`,
   newRun: (datasetId?: string) => `#/runs/new${datasetId ? `?dataset=${e(datasetId)}` : ''}`,
   run: (id: string) => `#/runs/${e(id)}`,
   compare: (baseline?: string | null, candidate?: string | null) => {

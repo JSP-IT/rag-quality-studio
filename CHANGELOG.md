@@ -17,6 +17,10 @@ All notable changes to this project are documented in this file. The format is b
   approvals stay as history, and a run that is an approved baseline cannot be deleted by accident.
 - **Critical questions**, also in the JSON and CSV files of a dataset.
 - A person can **accept a failed run** in spite of its verdict, with a comment. The verdict stays as it is.
+- `GET /api/v1/summary`: a few figures for the start page of AI Security Workbench, such as questions that got worse and runs that failed
+  their criteria. `SUMMARY_ORIGIN` lets the pages of that one origin read it in the browser; it is off by default. See
+  [docs/security.md](docs/security.md#the-summary-for-another-origin).
+- The runs page can show only the runs in progress, or the latest runs that did not meet the criteria.
 - In the API: `/baselines`, `/datasets/{id}/criteria/{endpointId}`, `/runs/{id}/verdict` and `/runs/{id}/acceptance`, and new fields
   in runs, results and comparisons.
 

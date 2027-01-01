@@ -216,7 +216,7 @@ function Page({ route }: { route: Route }) {
     case 'endpoint':
       return <EndpointEdit key={route.id ?? 'new'} id={route.id} />;
     case 'runs':
-      return <Runs />;
+      return <Runs show={route.show} />;
     case 'newRun':
       return <NewRun datasetId={route.datasetId} />;
     case 'run':

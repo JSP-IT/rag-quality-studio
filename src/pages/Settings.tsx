@@ -80,6 +80,7 @@ function Server() {
     ['MAX_TIMEOUT_MS', integer(s.maxTimeoutMs, language)],
     ['MAX_RESPONSE_BYTES', integer(s.maxResponseBytes, language)],
     ['JUDGE_ENABLED', yes(s.judgeEnabled)],
+    ['SUMMARY_ORIGIN', s.summaryOrigin ?? '–'],
     ['AUDIT_RETENTION_DAYS', integer(s.auditRetentionDays, language)],
   ];
   return (

@@ -578,6 +578,26 @@ export interface ServerSettings {
   judgeEnabled: boolean;
   auditRetentionDays: number;
   sessionHours: number;
+  /** The one other origin whose pages may read the summary; null: none. */
+  summaryOrigin: string | null;
+}
+
+/** One figure for a start page: what it means is in `key`, and `path` shows the same things in this application. */
+export interface SummaryItem {
+  key: 'runs.running' | 'quality.hit' | 'questions.regressed' | 'verdict.failed';
+  value: number;
+  /** `percent` is from 0 to 100. */
+  unit: 'count' | 'percent';
+  of?: number;
+  attention: boolean;
+  path: string;
+}
+
+export interface Summary {
+  version: 1;
+  items: SummaryItem[];
+  /** The tokens of programs that work and when they end, only for administrators. */
+  keys?: { key: 'programToken'; name: string; expiresOn: string; path: string }[];
 }
 
 export interface AppInfo {

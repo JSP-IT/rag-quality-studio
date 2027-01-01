@@ -38,6 +38,11 @@ export class ProgramTokens {
     return listNewest(this.#db, 'program_tokens', this.#token, limit, cursor);
   }
 
+  /** The tokens that work now, the first to end first. */
+  working(): ProgramToken[] {
+    return (this.#db.prepare('SELECT * FROM program_tokens WHERE expires_at > ? ORDER BY expires_at, id').all(this.#now().toISOString()) as Row[]).map(this.#token);
+  }
+
   get(id: string): ProgramToken {
     const r = this.#db.prepare('SELECT * FROM program_tokens WHERE id = ?').get(id) as Row | undefined;
     if (!r) throw notFound();

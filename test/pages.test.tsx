@@ -332,6 +332,31 @@ describe('a run', () => {
   });
 });
 
+describe('the list of runs', () => {
+  it('opens with the filter of the address', async () => {
+    const at = (id: string, change: object) => ({ ...runOf(id, [result('q', 1, 'answerable', ['A'], ['A'], ['A'])]).run, endpointId: 'e', ...change });
+    const failed = { ...at('x', {}).verdict, status: 'failed', reason: null };
+    const runs = [
+      at('going', { status: 'running', summary: null }),
+      at('latest', { verdict: failed }),
+      at('older', { verdict: failed }),
+      at('accepted', { endpointId: 'e2', verdict: failed, acceptance: { comment: '', acceptedBy: { id: null, name: '' }, acceptedAt: '' } }),
+    ];
+    fakeServer({ 'GET /info': info({}, 'viewer'), 'GET /runs': { items: runs, nextCursor: null } });
+    window.location.hash = '#/runs?show=failed';
+    render(<App />);
+    // Only the latest one of a dataset and an endpoint, and not what somebody has accepted.
+    expect(await screen.findByRole('link', { name: 'latest' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Criteria not met (1)' })).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['going', 'older', 'accepted']) expect(screen.queryByRole('link', { name })).toBeNull();
+    window.location.hash = '#/runs?show=running';
+    expect(await screen.findByRole('link', { name: 'going' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'latest' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All (4)' }));
+    expect(await screen.findByRole('link', { name: 'older' })).toBeVisible();
+  });
+});
+
 describe('a question', () => {
   it('is marked as critical in the editor, and the mark is a word in the list', async () => {
     const q = { id: 'q1', datasetId: 'd1', position: 1, ref: 'q-1', text: 'What?', kind: 'abstain', expectedSources: [], referenceAnswer: '', tags: [], notes: '', critical: true, version: 1 };

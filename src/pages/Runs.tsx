@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
+import { failedLatest } from '../../server/src/domain/pairs.ts';
 import { api, type Run } from '../api';
 import { RunTable } from '../components/RunTable';
 import { Empty, ErrorNotice, Loading, Notice, PageHeader, useCan, useLoad } from '../components/ui';
 import { useI18n } from '../i18n';
-import { navigate, paths } from '../router';
+import { navigate, paths, type RunFilter } from '../router';
 
-export function Runs() {
+/** The filter is in the address, so that a link can open the page with it. */
+export function Runs({ show }: { show: RunFilter }) {
   const { t } = useI18n();
   const mayWork = useCan()('work');
   const list = useLoad(() => api.runs(), []);
   const [selected, setSelected] = useState<string[]>([]);
   const runs = list.data ?? [];
-  const active = runs.some((r) => r.status === 'queued' || r.status === 'running');
+  const inProgress = runs.filter((r) => r.status === 'queued' || r.status === 'running');
+  const active = inProgress.length > 0;
+  const filters = { all: runs, running: inProgress, failed: failedLatest(runs) };
 
   // Refresh while runs are in progress.
   const { reload } = list;
@@ -53,7 +57,17 @@ export function Runs() {
       {chosen.length === 2 && !sameDataset ? <Notice tone="warning">{t('runs.differentDatasets')}</Notice> : null}
       {list.data ? (
         runs.length ? (
-          <RunTable runs={runs} selected={selected} onToggle={toggle} caption={t('runs.title')} />
+          <>
+            <div className="segmented" role="group" aria-label={t('run.filter')}>
+              {(['all', 'running', 'failed'] as const).map((key) => (
+                <button type="button" key={key} aria-pressed={show === key} onClick={() => navigate(paths.runs(key))}>
+                  {t(`runs.show.${key}`, { count: filters[key].length })}
+                </button>
+              ))}
+            </div>
+            {show === 'failed' ? <p className="hint">{t('runs.failedHint')}</p> : null}
+            {filters[show].length ? <RunTable runs={filters[show]} selected={selected} onToggle={toggle} caption={t('runs.title')} /> : <Empty>{t('runs.noneShown')}</Empty>}
+          </>
         ) : (
           <Empty>{t('runs.none')}</Empty>
         )

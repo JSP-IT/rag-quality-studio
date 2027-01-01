@@ -385,9 +385,47 @@ const schemas: Record<string, Json> = {
       judgeEnabled: bool('JUDGE_ENABLED.'),
       auditRetentionDays: int('How long the audit log is kept, in days.'),
       sessionHours: int('How long a session lasts, in hours.'),
+      summaryOrigin: nullable({ type: 'string' }),
     },
-    ['publicUrl', 'allowedHosts', 'trustProxy', 'cookieSecure', 'adminTokenSet', 'oidcIssuer', 'localLogin', 'secretKeySet', 'allowPrivateNetworks', 'endpointAllowList', 'maxTimeoutMs', 'maxResponseBytes', 'judgeEnabled', 'auditRetentionDays', 'sessionHours'],
+    ['publicUrl', 'allowedHosts', 'trustProxy', 'cookieSecure', 'adminTokenSet', 'oidcIssuer', 'localLogin', 'secretKeySet', 'allowPrivateNetworks', 'endpointAllowList', 'maxTimeoutMs', 'maxResponseBytes', 'judgeEnabled', 'auditRetentionDays', 'sessionHours', 'summaryOrigin'],
     'The settings of the server, which are environment variables. Values of secrets are never given.',
+  ),
+  Summary: obj(
+    {
+      version: int('The version of this format.', { const: 1 }),
+      items: arr(
+        obj(
+          {
+            key: str('What the figure is: runs.running (queued and running runs), quality.hit (hit rate at the largest k of the latest completed run), questions.regressed (questions of that run that are worse than in the approved baseline, or in the completed run before it when there is no baseline) or verdict.failed (datasets and endpoints whose latest completed run failed its acceptance criteria and nobody has accepted it). A figure that does not exist is left out.', {
+              enum: ['runs.running', 'quality.hit', 'questions.regressed', 'verdict.failed'],
+            }),
+            value: { type: 'number', description: 'The figure.' },
+            unit: str('percent is from 0 to 100.', { enum: ['count', 'percent'] }),
+            of: int('How many there are in all.'),
+            attention: bool('Whether somebody should look at this.'),
+            path: str('The page of this application that shows the same things.'),
+          },
+          ['key', 'value', 'unit', 'attention', 'path'],
+          'One figure.',
+        ),
+        'The figures.',
+      ),
+      keys: arr(
+        obj(
+          {
+            key: str('What kind of key.', { const: 'programToken' }),
+            name: str('The name that an administrator gave it.'),
+            expiresOn: str('The last day.', { format: 'date' }),
+            path: str('The page where it is renewed.'),
+          },
+          ['key', 'name', 'expiresOn', 'path'],
+          'When a key ends. Never the key itself.',
+        ),
+        'The tokens of programs that work now. Only administrators get this field.',
+      ),
+    },
+    ['version', 'items'],
+    'Figures for a start page. No titles, no names of people, no secrets.',
   ),
   ExpectedSource: obj(
     { id: str('Source identifier as the RAG system returns it.', { minLength: 1, maxLength: 500 }), grade: int('Relevance grade, 3 = most relevant.', { minimum: 1, maximum: 3 }) },
@@ -928,6 +966,17 @@ export function openApiDocument(version: string): Json {
         security: [],
         response: ref('AppInfo'),
         errors: [],
+      }),
+    },
+    '/summary': {
+      get: op({
+        id: 'getSummary',
+        tag: 'meta',
+        summary: 'Figures for a start page',
+        description:
+          'A few numbers that AI Security Workbench shows on its start page, with the pages that show the same things here. Changes nothing. With SUMMARY_ORIGIN the pages of that one origin may read it in the browser with the session of the person.',
+        response: ref('Summary'),
+        errors: ['Unauthorized'],
       }),
     },
     '/setup': {

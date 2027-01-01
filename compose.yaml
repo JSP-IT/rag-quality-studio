@@ -15,6 +15,7 @@
 #   AUTH_LOCAL_LOGIN        false turns passwords off, when single sign-on works
 #   ALLOW_PRIVATE_NETWORKS  true lets endpoints use private and local addresses (a RAG system on your own network)
 #   ENDPOINT_ALLOW_LIST     host names, *.suffixes and CIDR ranges endpoints may use despite the private network block
+#   SUMMARY_ORIGIN          one origin, such as https://workbench.example.com, whose start page may read the summary figures
 #   JUDGE_ENABLED           true allows the optional, subjective model-based answer evaluation
 services:
   app:
@@ -38,6 +39,7 @@ services:
       AUTH_LOCAL_LOGIN: ${AUTH_LOCAL_LOGIN:-true}
       ALLOW_PRIVATE_NETWORKS: ${ALLOW_PRIVATE_NETWORKS:-false}
       ENDPOINT_ALLOW_LIST: ${ENDPOINT_ALLOW_LIST:-}
+      SUMMARY_ORIGIN: ${SUMMARY_ORIGIN:-}
       JUDGE_ENABLED: ${JUDGE_ENABLED:-false}
     volumes:
       - data:/data

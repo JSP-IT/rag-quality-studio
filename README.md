@@ -269,6 +269,7 @@ All settings are environment variables. Secrets can also come from a file (`NAME
 | `ENDPOINT_ALLOW_LIST` | none | Comma-separated host names, `*.suffixes` and CIDR ranges that endpoints may use |
 | `MAX_TIMEOUT_MS` | `120000` | Upper limit of an endpoint's timeout |
 | `MAX_RESPONSE_BYTES` | `5242880` | Upper limit of an endpoint's response size |
+| `SUMMARY_ORIGIN` | none | One origin, such as `https://workbench.example.com`, whose start page may read the [summary figures](#summary-for-a-start-page) in the browser |
 | `JUDGE_ENABLED` | `false` | Allows the optional model-based answer evaluation |
 | `CLIENT_DIR` | `../dist` | The built web interface (empty for API only) |
 | `LOG_LEVEL` | `info` in production | `debug`, `info`, `warn`, `error` |
@@ -307,6 +308,7 @@ The web interface uses the same REST API that scripts and CI pipelines can use, 
 | `/people`, `/people/{id}`, `/people/{id}/password`, `/me/password` | People, levels and passwords |
 | `/tokens`, `/tokens/{id}` | Tokens of programs |
 | `/audit`, `/settings` | The audit log and the server settings, without secrets |
+| `/summary` | A few figures for a start page |
 | `/demo`, `/export`, `/import`, `/info`, `/setup`, `/session` | Demo, backup, server information, the first administrator, sign-in |
 
 For example, a CI job with an operator's token can start a run and fail when it does not meet the acceptance criteria. With the `Idempotency-Key` the job can be
@@ -318,6 +320,36 @@ curl -fsS -H "Authorization: Bearer $RQS_TOKEN" -H 'Content-Type: application/js
 curl -fsS -H "Authorization: Bearer $RQS_TOKEN" \
   "https://rag-quality.example.com/api/v1/runs/$RUN_ID/verdict" | jq -e '.status == "passed"'   # when runStatus is "completed"
 ```
+
+### Summary for a start page
+
+`GET /api/v1/summary` gives a few numbers for the start page of
+[AI Security Workbench](https://github.com/JSP-IT/ai-security-workbench), each with the page here that shows the same things. Every
+level may read it, and it changes nothing:
+
+```json
+{
+  "version": 1,
+  "items": [
+    { "key": "runs.running", "value": 0, "unit": "count", "attention": false, "path": "/#/runs?show=running" },
+    { "key": "quality.hit", "value": 88.9, "unit": "percent", "attention": false, "path": "/#/runs/…" },
+    { "key": "questions.regressed", "value": 2, "unit": "count", "of": 12, "attention": true, "path": "/#/compare?baseline=…&candidate=…" },
+    { "key": "verdict.failed", "value": 1, "unit": "count", "attention": true, "path": "/#/runs?show=failed" }
+  ],
+  "keys": [{ "key": "programToken", "name": "Nightly check", "expiresOn": "2027-03-27", "path": "/#/people" }]
+}
+```
+
+- `runs.running`: queued and running runs.
+- `quality.hit`: the **hit rate at the largest k** of the latest completed run, as a percentage. Left out when the run has no answerable
+  questions.
+- `questions.regressed`: questions of the latest completed run that are worse than in the approved baseline of its dataset and
+  endpoint, or than in the completed run before it when nothing has been approved. Left out when there is nothing to compare with.
+- `verdict.failed`: datasets and endpoints whose latest completed run failed its acceptance criteria and nobody has accepted it.
+- `keys`: when the tokens of programs end, only for administrators. Never a token or a part of one.
+
+The demo is counted like everything else until it is removed. To let the start page ask in the browser, set `SUMMARY_ORIGIN`: see
+[docs/security.md](docs/security.md#the-summary-for-another-origin).
 
 ## Interoperability
 
